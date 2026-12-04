@@ -7,7 +7,7 @@ and **Rust** toolchains — wrapped in a **cute pink light theme** with a
 
 - 🧠 **LSP** — [pyrefly](https://github.com/facebook/pyrefly) (types & hover) + [ruff](https://docs.astral.sh/ruff/) (lint / code actions / import sorting), clangd, rust-analyzer
 - ⚙️ **C/C++** — clang *or* gcc, clangd (with in-process clang-tidy), clang-format, and **`<leader>rr` to compile & run anything** — one file or a whole CMake / Makefile project
-- 🦀 **Rust** — rust-analyzer (clippy on save), rustfmt, and the same **`<leader>rr`**: `cargo build` with errors in the quickfix list, then runs the right binary; tests via rust-analyzer
+- 🦀 **Rust** — rust-analyzer (clippy on save), rustfmt on save, and the same **`<leader>rr`**: `cargo build` with errors in the quickfix list, then runs the right binary; tests via rust-analyzer; `cargo add` / `update` / `fmt` / `doc` on keys; macro expansion and full rustc error explanations; [crates.nvim](https://github.com/saecki/crates.nvim) in `Cargo.toml`
 - 🐞 **Debug / test** — nvim-dap with debugpy, **gdb (Linux) / lldb-dap (macOS) / codelldb** for C, C++ and Rust; [neotest](https://github.com/nvim-neotest/neotest) (pytest), ctest, `cargo test`
 - 🔍 **Hover-on-idle** — rest on a symbol for 3s (or `<leader>ch`) to pop its definition in a corner window that never covers your code; `<leader>cH` toggles it
 - 🎨 **Format on save** — ruff, clang-format, rustfmt via [conform.nvim](https://github.com/stevearc/conform.nvim)
@@ -365,9 +365,10 @@ indent correctly. Whole-file reflow is clang-format's job (`<leader>cf`).
 ## Rust
 
 [`lua/config/rust.lua`](lua/config/rust.lua) is to Cargo what `cc.lua` is to
-C/C++ — same keys, same run window, same quickfix behaviour. **No extra plugins**:
+C/C++ — same keys, same run window, same quickfix behaviour. No rustaceanvim:
 rust-analyzer runs on Neovim's built-in LSP client, and the run/test/debug
-commands are plain Lua.
+commands are plain Lua. The one Rust plugin is
+[crates.nvim](https://github.com/saecki/crates.nvim), for `Cargo.toml`.
 
 ### Compile & run: `<leader>rr`
 
@@ -390,13 +391,20 @@ Programs run with `RUST_BACKTRACE=1`.
 <leader>ri   build & run with stdin…      <leader>rc   cargo clean
 <leader>rl   re-run the last command      <leader>rf   show toolchain + settings
 <leader>rq   build errors (quickfix)
+<leader>ra   cargo add <crate>…           <leader>ru   cargo update
+<leader>rF   cargo fmt --all (workspace)  <leader>rd   cargo doc → open in browser
 <leader>tt   test under the cursor        <leader>tf   pick a test in this file
 <leader>tA   cargo test --workspace
 <leader>dR   build & debug the binary     <leader>dn   debug the test under the cursor
 ```
 
+The same `<leader>r` keys (all but `rs`), `<leader>tA` and `<leader>dR` work from
+a `Cargo.toml` buffer too. `<leader>ra` takes anything `cargo add` does
+(`serde -F derive`, `--dev pretty_assertions`); `Cargo.toml` reloads afterwards.
+
 Commands: `:RsRun [args]`, `:RsBuild`, `:RsCheck`, `:RsClippy`, `:RsTest [filter]`,
-`:RsDebug`, `:RsClean`, `:RsInfo`. (`Rs`, because Neovim's bundled Rust ftplugin
+`:RsDebug`, `:RsClean`, `:RsInfo`, `:RsAdd [crate…]`, `:RsUpdate`, `:RsFmt`,
+`:RsDoc`, `:RsExpand`. (`Rs`, because Neovim's bundled Rust ftplugin
 already owns `:RustRun`, `:RustTest`, `:Cargo`, `:Crun`, … — those still work, and
 so does plain `:make`, through `compiler cargo`.)
 
@@ -407,7 +415,32 @@ rust-analyzer rust-src` — without `rust-src` it can't see the standard library
 On-save checks use **clippy** when it's installed, inlay hints (types, parameter
 names) are on (`<leader>ci` toggles), and `:LspCargoReload` reloads the workspace
 after editing `Cargo.toml`. Formatting is **rustfmt** on save, honouring the
-project's `rustfmt.toml` and edition.
+project's `rustfmt.toml` and edition (a lone `.rs` gets the edition `<leader>rs`
+compiles it with). `<leader>cF` toggles format-on-save.
+
+rust-analyzer's own extensions, called through the native client:
+
+```
+<leader>ce   expand the macro under the cursor (float)
+<leader>cE   explain this line's diagnostic: rustc's full output + `rustc --explain`
+<leader>cp   jump to the parent module (`mod foo;`)
+<leader>cD   open docs.rs / std docs for the symbol under the cursor
+<leader>cm   open this package's Cargo.toml
+```
+
+### Cargo.toml
+
+[crates.nvim](https://github.com/saecki/crates.nvim) shows each dependency's
+latest version as virtual text, completes crate names, versions and features
+(through blink), and answers `K` / `<leader>ca` like any LSP buffer.
+
+```
+<leader>cu   update crate (semver-compatible)   (visual: selected crates)
+<leader>cU   upgrade crate to latest            (visual: selected crates)
+<leader>cA   upgrade all crates
+<leader>cv   versions popup                     <leader>cV   features popup
+<leader>cD   open the crate on docs.rs
+```
 
 ### Tests
 

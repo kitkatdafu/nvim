@@ -76,9 +76,18 @@ local sections = {
     { "rR / ri", "Run with args / stdin file" },
     { "rp / ro", "Pick binary / dev↔release" },
     { "rq / rc", "Errors (quickfix) / clean" },
+    { "ra / ru", "cargo add / update" },
+    { "rF / rd", "cargo fmt --all / doc" },
     { "rf", "Show toolchain" },
     { "tt / tf / tA", "Test nearest / pick / all" },
     { "dR / dn", "Debug binary / nearest test" },
+    { "ce / cE", "Expand macro / explain error" },
+    { "cp / cD / cm", "Parent mod / docs / Cargo.toml" },
+  } },
+  { "▸ Cargo.toml (crates)", {
+    { "cu / cU / cA", "Update / upgrade / all" },
+    { "cv / cV", "Versions / features" },
+    { "cD", "docs.rs" },
   } },
   { "▸ Test — <leader>t", {
     { "tt / tf / tA", "Nearest / file / all" },

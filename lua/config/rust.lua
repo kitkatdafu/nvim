@@ -163,10 +163,17 @@ end
 -- or the quickfix window (via :Rs* commands) still acts on the right project.
 local last_source = nil
 
+--- A Rust file or a Cargo manifest: the buffers the cargo keymaps belong to.
+---@param buf integer
+---@return boolean
+local function is_source(buf)
+  return vim.bo[buf].filetype == "rust" or vim.fs.basename(vim.api.nvim_buf_get_name(buf)) == "Cargo.toml"
+end
+
 ---@return integer
 local function source_buf()
   local cur = vim.api.nvim_get_current_buf()
-  if vim.bo[cur].filetype ~= "rust" and last_source and vim.api.nvim_buf_is_valid(last_source) then
+  if not is_source(cur) and last_source and vim.api.nvim_buf_is_valid(last_source) then
     return last_source
   end
   return cur
@@ -265,9 +272,9 @@ end
 --- (`--error-format=json`, one diagnostic per stderr line) output.
 ---@param lines string[]
 ---@param bases string[]  directories relative file names may be relative to
----@return { items: table[], errors: integer, warnings: integer, artifacts: table[] }
+---@return { items: table[], errors: integer, warnings: integer, artifacts: table[], docs: table[] }
 function M.parse(lines, bases)
-  local out = { items = {}, errors = 0, warnings = 0, artifacts = {} }
+  local out = { items = {}, errors = 0, warnings = 0, artifacts = {}, docs = {} }
   local seen = {} -- rustc repeats a diagnostic once per target (lib, bin, test)
   local root = bases[1] or ""
 
@@ -352,6 +359,13 @@ function M.parse(lines, bases)
             test = obj.profile and obj.profile.test or false,
             executable = obj.executable,
           }
+        elseif obj.reason == "compiler-artifact" and obj.filenames and (obj.filenames[1] or ""):match("/index%.html$") then
+          -- `cargo doc`: the crate's front page (CARGO_TARGET_DIR-proof).
+          out.docs[#out.docs + 1] = {
+            kind = obj.target and obj.target.kind or {},
+            src_path = obj.target and obj.target.src_path,
+            path = obj.filenames[1],
+          }
         elseif obj.reason == nil and obj.level and obj.message then
           add(obj) -- bare rustc
         end
@@ -378,11 +392,12 @@ end
 -- ---------------------------------------------------------------------------
 -- 4. Building
 -- ---------------------------------------------------------------------------
---- Save modified Rust buffers of this workspace: cargo compiles the whole
---- crate, so an unsaved edit in another file would silently be left out.
+--- Save modified Rust buffers and manifests of this workspace: cargo compiles
+--- the whole crate, so an unsaved edit in another file would silently be left
+--- out.
 local function save_workspace(root)
   for _, b in ipairs(vim.api.nvim_list_bufs()) do
-    if vim.api.nvim_buf_is_loaded(b) and vim.bo[b].modified and vim.bo[b].filetype == "rust" then
+    if vim.api.nvim_buf_is_loaded(b) and vim.bo[b].modified and is_source(b) then
       local name = vim.api.nvim_buf_get_name(b)
       if name ~= "" and (not root or vim.startswith(name, root .. "/")) then
         vim.api.nvim_buf_call(b, function()
@@ -397,7 +412,7 @@ end
 --- Diagnostics land in the quickfix list; `done(artifacts)` runs on success.
 ---@param sub string                       build | check | clippy | test
 ---@param extra? string[]                  more cargo args
----@param done? fun(artifacts: table[])
+---@param done? fun(artifacts: table[], docs: table[])
 function M.cargo(sub, extra, done)
   local cargo = M.tool("cargo")
   if not cargo then
@@ -431,7 +446,7 @@ function M.cargo(sub, extra, done)
       end
       vim.fn.setqflist({}, " ", { title = cc.QF_PREFIX .. title, items = items })
       cc.report_build(cc.failed(res), parsed.errors, parsed.warnings, title, done and function()
-        done(parsed.artifacts)
+        done(parsed.artifacts, parsed.docs)
       end)
     end)
   end)
@@ -969,7 +984,206 @@ function M.info()
 end
 
 -- ---------------------------------------------------------------------------
--- 10. Buffer-local setup + keymaps
+-- 10. Manifest + docs — cargo add / update / fmt / doc
+-- ---------------------------------------------------------------------------
+--- A cargo subcommand without JSON output, for the buffer's package (or the
+--- whole workspace). Its stderr is the report; files it rewrote (Cargo.toml,
+--- formatted sources) are reloaded afterwards.
+---@param args string[]  subcommand + its arguments (--manifest-path is added)
+---@param opts? { workspace?: boolean }
+local function cargo_plain(args, opts)
+  local cargo = M.tool("cargo")
+  if not cargo then
+    vim.notify("cargo not found — install Rust with rustup (see :checkhealth cute)", vim.log.levels.ERROR)
+    return
+  end
+  local buf = source_buf()
+  local pkg, root = M.package_dir(buf), M.root(buf)
+  if not pkg then
+    vim.notify("No Cargo.toml above this file", vim.log.levels.WARN)
+    return
+  end
+  save_workspace(root)
+  local dir = (opts and opts.workspace) and root or pkg
+  local argv = { cargo, args[1], "--manifest-path", dir .. "/Cargo.toml", unpack(args, 2) }
+  local title = "cargo " .. table.concat(args, " ")
+  cc.echo("  " .. title .. " …")
+  vim.system(argv, { text = true, cwd = dir, env = { CARGO_TERM_COLOR = "never" } }, function(res)
+    vim.schedule(function()
+      vim.cmd("silent! checktime") -- 'autoread' picks up what cargo rewrote
+      local out = vim.trim((res.stderr or "") .. "\n" .. (res.stdout or ""))
+      if cc.failed(res) then
+        vim.notify(title .. " failed\n" .. out, vim.log.levels.ERROR)
+      else
+        vim.notify(out ~= "" and out or (title .. ": done"), vim.log.levels.INFO, { title = title })
+      end
+    end)
+  end)
+end
+
+--- `cargo add <what you type>` — e.g. `serde -F derive`, `--dev pretty_assertions`.
+function M.add()
+  vim.ui.input({ prompt = "cargo add " }, function(input)
+    local args = input and vim.split(vim.trim(input), "%s+", { trimempty = true }) or {}
+    if #args > 0 then
+      cargo_plain({ "add", unpack(args) })
+    end
+  end)
+end
+
+--- `cargo update` for the workspace's Cargo.lock.
+function M.update()
+  cargo_plain({ "update" })
+end
+
+--- `cargo fmt --all`: every file of the workspace, not just the open ones
+--- (format-on-save already covers those).
+function M.fmt_all()
+  if not M.component("rustfmt") then
+    vim.notify("rustfmt isn't installed — `rustup component add rustfmt`", vim.log.levels.ERROR)
+    return
+  end
+  cargo_plain({ "fmt", "--all" }, { workspace = true })
+end
+
+--- `cargo doc --no-deps`, then open the package's front page — its lib when it
+--- has one. Dependencies' docs are one <leader>cD away on docs.rs.
+function M.doc()
+  M.cargo("doc", { "--no-deps" }, function(_, docs)
+    table.sort(docs, function(a, b)
+      return vim.tbl_contains(a.kind, "lib") and not vim.tbl_contains(b.kind, "lib")
+    end)
+    if docs[1] then
+      vim.ui.open(docs[1].path)
+    end
+  end)
+end
+
+--- Open the Cargo.toml of the package that owns this file.
+function M.open_manifest()
+  local pkg = M.package_dir()
+  if pkg then
+    vim.cmd.edit(vim.fn.fnameescape(pkg .. "/Cargo.toml"))
+  else
+    vim.notify("No Cargo.toml above this file", vim.log.levels.WARN)
+  end
+end
+
+-- ---------------------------------------------------------------------------
+-- 11. rust-analyzer extensions — the parts of rustaceanvim worth having,
+--     straight through the native client (no plugin).
+-- ---------------------------------------------------------------------------
+--- Send a rust-analyzer extension request with the cursor position.
+---@param method string
+---@param handler fun(result: any, client: vim.lsp.Client)
+local function ra_request(method, handler)
+  local buf = vim.api.nvim_get_current_buf()
+  local client = vim.lsp.get_clients({ bufnr = buf, name = "rust_analyzer" })[1]
+  if not client then
+    vim.notify("rust-analyzer isn't attached to this buffer", vim.log.levels.WARN)
+    return
+  end
+  local params = vim.lsp.util.make_position_params(0, client.offset_encoding)
+  client:request(method, params, function(err, result)
+    if err then
+      vim.notify(method .. ": " .. err.message, vim.log.levels.ERROR)
+    else
+      handler(result, client)
+    end
+  end, buf)
+end
+
+--- What the macro call under the cursor expands to, in a float.
+function M.expand_macro()
+  ra_request("rust-analyzer/expandMacro", function(result)
+    if not result then
+      vim.notify("No macro call under the cursor", vim.log.levels.INFO)
+      return
+    end
+    local lines = vim.list_extend({ "```rust" }, vim.split(result.expansion, "\n"))
+    lines[#lines + 1] = "```"
+    vim.lsp.util.open_floating_preview(lines, "markdown", {
+      border = "rounded",
+      title = " " .. result.name .. " ", -- "println!", "derive(Debug)", …
+      focus_id = "rust_expand_macro",
+    })
+  end)
+end
+
+--- Jump to the `mod foo;` that declares this file / the enclosing module.
+function M.parent_module()
+  ra_request("experimental/parentModule", function(result, client)
+    local loc = vim.islist(result) and result[1] or result
+    if not loc or vim.tbl_isempty(loc) then
+      vim.notify("Already at the crate root", vim.log.levels.INFO)
+      return
+    end
+    vim.lsp.util.show_document(loc, client.offset_encoding, { focus = true })
+  end)
+end
+
+--- docs.rs / doc.rust-lang.org page for the symbol under the cursor.
+function M.open_docs()
+  ra_request("experimental/externalDocs", function(result)
+    local url = type(result) == "table" and (result.web or result["local"]) or result
+    if type(url) == "string" and url ~= "" then
+      vim.ui.open(url)
+    else
+      vim.notify("No documentation for the symbol under the cursor", vim.log.levels.INFO)
+    end
+  end)
+end
+
+--- The diagnostics on this line as cargo prints them (arrows, notes, help),
+--- plus `rustc --explain` for an error code.
+function M.explain()
+  local row = vim.api.nvim_win_get_cursor(0)[1] - 1
+  local diags = vim.diagnostic.get(0, { lnum = row })
+  if #diags == 0 then
+    vim.notify("No diagnostic on this line", vim.log.levels.INFO)
+    return
+  end
+  -- rust-analyzer's check-on-save (cargo/clippy) diagnostics carry rustc's
+  -- full rendering. Its native ones (and rustc's "related" hints) repeat the
+  -- same error with only a message — show those only when nothing better exists.
+  local function rendering(d)
+    return vim.tbl_get(d, "user_data", "lsp", "data", "rendered")
+  end
+  local full = vim.tbl_filter(rendering, diags)
+  local lines, explained = {}, {}
+  for _, d in ipairs(#full > 0 and full or diags) do
+    local lsp = vim.tbl_get(d, "user_data", "lsp") or {}
+    local rendered = rendering(d) or d.message
+    vim.list_extend(lines, { "```text" })
+    vim.list_extend(lines, vim.split(vim.trim(rendered), "\n"))
+    vim.list_extend(lines, { "```" })
+    local href = vim.tbl_get(lsp, "codeDescription", "href")
+    if href then
+      lines[#lines + 1] = "<" .. href .. ">"
+    end
+    local code = type(d.code) == "string" and d.code:match("^E%d%d%d%d$")
+    if code and not explained[code] and M.tool("rustc") then
+      explained[code] = true
+      local res = vim.system({ M.tool("rustc"), "--explain", code }, { text = true }):wait(3000)
+      if res.code == 0 and res.stdout then
+        lines[#lines + 1] = ""
+        lines[#lines + 1] = "## " .. code
+        lines[#lines + 1] = ""
+        vim.list_extend(lines, vim.split(vim.trim(res.stdout), "\n"))
+      end
+    end
+    lines[#lines + 1] = ""
+  end
+  vim.lsp.util.open_floating_preview(lines, "markdown", {
+    border = "rounded",
+    focus_id = "rust_explain",
+    max_width = math.max(80, math.floor(vim.o.columns * 0.7)),
+    max_height = math.floor(vim.o.lines * 0.7),
+  })
+end
+
+-- ---------------------------------------------------------------------------
+-- 12. Buffer-local setup + keymaps — .rs files and Cargo.toml alike
 -- ---------------------------------------------------------------------------
 local group = vim.api.nvim_create_augroup("cute_rust", { clear = true })
 
@@ -977,11 +1191,41 @@ vim.api.nvim_create_autocmd("BufEnter", {
   group = group,
   desc = "Track the current Rust source buffer",
   callback = function(ev)
-    if vim.bo[ev.buf].filetype == "rust" then
+    if is_source(ev.buf) then
       last_source = ev.buf
     end
   end,
 })
+
+--- The cargo keymaps both a .rs buffer and a Cargo.toml get. Buffer-local, so
+--- they also shadow config.python's global <leader>r maps (uv run / uv add).
+local function cargo_keymaps(buf)
+  local function map(lhs, rhs, desc)
+    vim.keymap.set("n", lhs, rhs, { buffer = buf, desc = desc })
+  end
+  -- run / build — <leader>r (same letters as C/C++)
+  map("<leader>rr", function() M.run() end, "Build & run")
+  map("<leader>rb", M.build, "cargo build")
+  map("<leader>rk", function() M.cargo("check", { "--all-targets" }) end, "cargo check (all targets)")
+  map("<leader>rx", function() M.cargo("clippy", { "--all-targets" }) end, "cargo clippy (all targets)")
+  map("<leader>rR", M.run_with_args, "Build & run with args…")
+  map("<leader>ri", M.run_with_stdin, "Build & run with stdin file…")
+  map("<leader>rl", cc.rerun, "Re-run last command")
+  map("<leader>rp", M.select_bin, "Pick binary to run")
+  map("<leader>rc", M.clean, "cargo clean")
+  map("<leader>ro", M.toggle_release, "Toggle dev / release")
+  map("<leader>rq", cc.quickfix, "Build errors (quickfix)")
+  map("<leader>rf", M.info, "Show Rust toolchain + settings")
+  -- manifest + docs (<leader>ra mirrors `uv add` in Python buffers)
+  map("<leader>ra", M.add, "cargo add <crate>…")
+  map("<leader>ru", M.update, "cargo update")
+  map("<leader>rF", M.fmt_all, "cargo fmt --all (whole workspace)")
+  map("<leader>rd", M.doc, "cargo doc → open in browser")
+  -- test — <leader>t
+  map("<leader>tA", function() M.test_all(true) end, "cargo test --workspace")
+  -- debug — <leader>d
+  map("<leader>dR", M.debug, "Build & debug")
+end
 
 vim.api.nvim_create_autocmd("FileType", {
   group = group,
@@ -993,35 +1237,37 @@ vim.api.nvim_create_autocmd("FileType", {
     -- `compiler cargo` (so plain :make works); only the guide column is ours.
     vim.opt_local.colorcolumn = tostring(M.settings.column)
 
+    cargo_keymaps(buf)
     local function map(lhs, rhs, desc)
       vim.keymap.set("n", lhs, rhs, { buffer = buf, desc = desc })
     end
-    -- run / build — <leader>r (same letters as C/C++)
-    map("<leader>rr", function() M.run() end, "Build & run")
     map("<leader>rs", function() M.run_single() end, "Build & run this file alone (rustc)")
-    map("<leader>rb", M.build, "cargo build")
-    map("<leader>rk", function() M.cargo("check", { "--all-targets" }) end, "cargo check (all targets)")
-    map("<leader>rx", function() M.cargo("clippy", { "--all-targets" }) end, "cargo clippy (all targets)")
-    map("<leader>rR", M.run_with_args, "Build & run with args…")
-    map("<leader>ri", M.run_with_stdin, "Build & run with stdin file…")
-    map("<leader>rl", cc.rerun, "Re-run last command")
-    map("<leader>rp", M.select_bin, "Pick binary to run")
-    map("<leader>rc", M.clean, "cargo clean")
-    map("<leader>ro", M.toggle_release, "Toggle dev / release")
-    map("<leader>rq", cc.quickfix, "Build errors (quickfix)")
-    map("<leader>rf", M.info, "Show Rust toolchain + settings")
-    -- test — <leader>t
+    -- test / debug what's under the cursor (needs rust-analyzer's runnables)
     map("<leader>tt", M.test_nearest, "cargo test (nearest)")
     map("<leader>tf", M.test_pick, "cargo test — pick in file")
-    map("<leader>tA", function() M.test_all(true) end, "cargo test --workspace")
-    -- debug — <leader>d
-    map("<leader>dR", M.debug, "Build & debug")
     map("<leader>dn", M.debug_test, "Debug nearest test")
+    -- rust-analyzer extensions — <leader>c
+    map("<leader>ce", M.expand_macro, "Expand macro (rust-analyzer)")
+    map("<leader>cE", M.explain, "Explain diagnostic (full rustc output)")
+    map("<leader>cp", M.parent_module, "Parent module")
+    map("<leader>cD", M.open_docs, "Open docs.rs for symbol")
+    map("<leader>cm", M.open_manifest, "Open Cargo.toml")
+  end,
+})
+
+vim.api.nvim_create_autocmd("FileType", {
+  group = group,
+  pattern = "toml",
+  desc = "cargo keymaps in Cargo.toml",
+  callback = function(ev)
+    if vim.fs.basename(vim.api.nvim_buf_get_name(ev.buf)) == "Cargo.toml" then
+      cargo_keymaps(ev.buf)
+    end
   end,
 })
 
 -- ---------------------------------------------------------------------------
--- 11. Commands. `Rs*`, because the runtime ftplugin already owns :RustRun,
+-- 13. Commands. `Rs*`, because the runtime ftplugin already owns :RustRun,
 --     :RustTest, :RustInfo, :Cargo, :Cbuild, :Crun … (buffer-local, rust.vim).
 -- ---------------------------------------------------------------------------
 local command = vim.api.nvim_create_user_command
@@ -1045,5 +1291,16 @@ end, { nargs = "?", desc = "cargo test [filter]" })
 command("RsDebug", M.debug, { desc = "Build & debug (Rust)" })
 command("RsClean", M.clean, { desc = "cargo clean" })
 command("RsInfo", M.info, { desc = "Show the Rust toolchain + settings" })
+command("RsAdd", function(a)
+  if a.args == "" then
+    M.add()
+  else
+    cargo_plain({ "add", unpack(a.fargs) })
+  end
+end, { nargs = "*", desc = "cargo add <crate> [flags]" })
+command("RsUpdate", M.update, { desc = "cargo update" })
+command("RsFmt", M.fmt_all, { desc = "cargo fmt --all" })
+command("RsDoc", M.doc, { desc = "cargo doc → open in browser" })
+command("RsExpand", M.expand_macro, { desc = "Expand the macro under the cursor" })
 
 return M

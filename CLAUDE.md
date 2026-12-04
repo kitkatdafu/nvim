@@ -28,7 +28,10 @@ lua/config/cc.lua           *** C/C++ integration: tool discovery ($PATH, xcrun 
 lua/config/rust.lua         *** Rust integration: ~/.cargo/bin on PATH, rustup-proxy
                             aware tool lookup, cargo/rustc JSON diagnostics → quickfix,
                             binary choice from cargo artifacts, single-file rustc,
-                            tests via rust-analyzer runnables, debug configs ***
+                            tests via rust-analyzer runnables, debug configs,
+                            cargo add/update/fmt/doc, rust-analyzer extension
+                            requests (expandMacro, parentModule, externalDocs),
+                            cargo keymaps in .rs AND Cargo.toml buffers ***
 lua/config/local.lua        per-machine overrides — git-ignored, optional
 lua/cute/init.lua           colorscheme: palette + load() (sets all highlights)
 lua/cute/lualine.lua        lualine theme table (reads cute.palette)
@@ -42,7 +45,7 @@ lua/plugins/*.lua           one concern per file, auto-imported by lazy
 Plugin files: `treesitter`, `lsp`, `completion` (blink), `conform` (format),
 `copilot` (engine + chat, opt-in), `dap`, `neotest`, `telescope`, `oil`, `lualine`,
 `gitsigns`, `which-key`, `editor`, `trouble`, `markdown` (render-markdown +
-vim-table-mode).
+vim-table-mode), `crates` (crates.nvim, Cargo.toml only).
 
 ## Conventions — follow these
 
@@ -192,7 +195,11 @@ vim-table-mode).
 - **No rustaceanvim.** rust-analyzer runs through `vim.lsp.config("rust_analyzer")`.
   lspconfig's `lsp/rust_analyzer.lua` has a `root_dir` function (workspace via cargo
   metadata), `before_init` and `on_attach` (`:LspCargoReload`) — set only `cmd` and
-  `settings`, never those (same overwrite rule as clangd).
+  `settings`, never those (same overwrite rule as clangd). The rustaceanvim extras
+  that matter (expand macro, parent module, external docs, rendered diagnostics)
+  are plain `client:request()`s in rust.lua.
+- **crates.nvim is the only Rust plugin** (Cargo.toml only). Its in-process LSP
+  (`lsp.enabled`) feeds blink, K and `<leader>ca` directly — no blink source needed.
 - **`~/.cargo/bin` is prepended to `$PATH`** at load (when it exists and isn't there):
   desktop launchers / fresh SSH / fish without rustup's snippet otherwise lose
   cargo, rustfmt and rust-analyzer for the LSP client and conform.
@@ -212,6 +219,11 @@ vim-table-mode).
   in a workspace that scopes the build to the current member.
 - **Single-file `rustc` passes `--crate-name`** (a `two-sum.rs` stem is not a valid
   crate name) and `--edition` 2024 only for rustc ≥ 1.85.
+- **Cargo keymaps are also set in `Cargo.toml`** (`is_source()`), so `source_buf()`
+  / `save_workspace()` treat the manifest as a source buffer. They're buffer-local
+  and therefore shadow config.python's *global* `<leader>rr`/`ra`.
+- **conform's rustfmt `args` are overridden** only to replace its lone-file
+  fallback edition (2021) with `rust.edition()`; Cargo.toml's edition still wins.
 - **User commands are `:Rs*`** — Neovim's bundled `ftplugin/rust.vim` already defines
   buffer-local `:RustRun`, `:RustTest`, `:RustInfo`, `:Cargo`, `:Cbuild`, `:Crun`, … and
   sets `compiler cargo`. Don't shadow them.

@@ -69,6 +69,16 @@ return {
         rust = rustfmt_if_present,
       },
       formatters = {
+        -- conform reads the edition from Cargo.toml; a lone .rs falls back to
+        -- 2021, which can't parse 2024-only syntax (let chains…). Use the
+        -- edition <leader>rs compiles it with instead.
+        rustfmt = {
+          args = function(_, ctx)
+            local edition = require("conform.util").parse_rust_edition(ctx.dirname)
+              or require("config.rust").edition()
+            return { "--emit=stdout", "--edition=" .. edition }
+          end,
+        },
         ["clang-format"] = {
           -- Called twice per format (availability check + argv build), so the
           -- resolver behind cc.clang_format() memoizes its lookup.
