@@ -1,26 +1,61 @@
-# 🌸 cute.nvim — a Python + C/C++ + Rust Neovim config for Linux and macOS
+# 🌸 cute.nvim
 
-A hand-rolled, **uv-native** Neovim setup for Python, with first-class **C/C++**
-and **Rust** toolchains — wrapped in a **cute pink light theme** with a
-**Nyan-cat statusline**. Neovim 0.12+, lazy.nvim. Works the same on Linux
-(Ubuntu/Debian, Fedora, Arch) and macOS.
+**A Neovim 0.12 config for Python, C/C++ and Rust on Linux and macOS.** One key
+builds and runs whatever you're editing, errors land in the quickfix list at the
+exact spot, and a small hint box learns what you're likely to do next. It's all
+wrapped in a pink light theme with a Nyan-cat statusline.
 
-- 🧠 **LSP** — [pyrefly](https://github.com/facebook/pyrefly) (types & hover) + [ruff](https://docs.astral.sh/ruff/) (lint / code actions / import sorting), clangd, rust-analyzer
-- ⚙️ **C/C++** — clang *or* gcc, clangd (with in-process clang-tidy), clang-format, and **`<leader>rr` to compile & run anything** — one file or a whole CMake / Makefile project
-- 🦀 **Rust** — rust-analyzer (clippy on save), rustfmt on save, and the same **`<leader>rr`**: `cargo build` with errors in the quickfix list, then runs the right binary; tests via rust-analyzer; `cargo add` / `update` / `fmt` / `doc` on keys; macro expansion and full rustc error explanations; [crates.nvim](https://github.com/saecki/crates.nvim) in `Cargo.toml`
-- 🐞 **Debug / test** — nvim-dap with debugpy, **gdb (Linux) / lldb-dap (macOS) / codelldb** for C, C++ and Rust; [neotest](https://github.com/nvim-neotest/neotest) (pytest), ctest, `cargo test`
-- 🔍 **Hover-on-idle** — rest on a symbol for 3s (or `<leader>ch`) to pop its definition in a corner window that never covers your code; `<leader>cH` toggles it
-- 🎨 **Format on save** — ruff, clang-format, rustfmt via [conform.nvim](https://github.com/stevearc/conform.nvim)
-- ⚡ **Completion** — [blink.cmp](https://github.com/saghen/blink.cmp)
-- 📝 **Markdown** — [render-markdown](https://github.com/MeanderingProgrammer/render-markdown.nvim) in-buffer rendering, [vim-table-mode](https://github.com/dhruvasagar/vim-table-mode) auto-tables, optional [marksman](https://github.com/artempyanykh/marksman) LSP
-- 🔮 **su99est** — a corner float that predicts your next action and shows its keys, from the editor state + your own usage history, re-ranked by a fast LLM on [OpenRouter](https://openrouter.ai) when `OPENROUTER_API_KEY` is set
-- 🤖 **AI (opt-in, off by default)** — [copilot.lua](https://github.com/zbirenbaum/copilot.lua) + [CopilotChat](https://github.com/CopilotC-Nvim/CopilotChat.nvim)
-- 🪟 **Windows · tabs · terminal** — quick splits (`<leader>w`), tabs (`<leader><Tab>`), and a toggleable bottom-split terminal on `~`
-- 🌳 Treesitter, Telescope, oil, gitsigns, which-key, trouble, todo-comments, mini.\*
-- 🩺 **`:checkhealth cute`** — checks every prerequisite and prints the exact install command for *your* OS
+It's hand-rolled, not a distro: about 7,600 lines of Lua, managed by
+[lazy.nvim](https://github.com/folke/lazy.nvim). Language servers, formatters and
+debuggers come from your system, not from Mason, and the config finds them itself,
+including the tools Xcode keeps off `$PATH` on macOS and Ubuntu's versioned
+`clangd-18`-style binaries. When something is missing, `:checkhealth cute` names it
+and prints the install command for your OS (apt, dnf, pacman or brew).
+
+### Per language
+
+|                     | Python                                    | C / C++                                          | Rust                                                     |
+|---------------------|-------------------------------------------|--------------------------------------------------|----------------------------------------------------------|
+| **Language server** | [pyrefly](https://github.com/facebook/pyrefly) (types) + [ruff](https://docs.astral.sh/ruff/) (lint, fixes) | clangd with clang-tidy | rust-analyzer, clippy on save |
+| **Format on save**  | ruff                                      | clang-format                                     | rustfmt                                                  |
+| **`<leader>rr`**    | `uv run` the file                         | compile & run one file, or a CMake / Makefile project | `cargo build`, then run the right binary; a lone `.rs` goes through `rustc` |
+| **Build errors**    | —                                         | quickfix, typed errors and warnings              | quickfix from cargo's JSON, followed out of macros       |
+| **Tests**           | [neotest](https://github.com/nvim-neotest/neotest) + pytest | ctest                                     | `cargo test`, the test under the cursor via rust-analyzer |
+| **Debugger**        | debugpy                                   | lldb-dap, codelldb or gdb ≥ 14                   | codelldb, lldb-dap or rust-gdb                           |
+| **Extras**          | the project's `.venv` found automatically, ipython REPL, `uv add` / `uv sync` | sanitizer toggle, `.clangd` and `CMakeLists.txt` scaffolding | `cargo add` / `update` / `doc`, macro expansion, full rustc error explanations, [crates.nvim](https://github.com/saecki/crates.nvim) for `Cargo.toml` |
+
+The C/C++ and Rust keys use the same letters (`<leader>r` run, `<leader>t` test,
+`<leader>d` debug), so switching languages doesn't mean relearning them.
+
+### Also included
+
+- 🔮 **[su99est](#su99est--next-action-hints)**: a corner box with the 3 actions you'll most likely take next, and their keys. It reads the editor state (an error on this line, the test you're in, a failed build) and your own usage history, which is stored locally. With an [OpenRouter](https://openrouter.ai) key, a fast LLM re-ranks the suggestions.
+- 🔍 **Hover on idle**: rest on a symbol for 3s to see its definition in a corner window that never covers your code.
+- ⚡ **Completion** with [blink.cmp](https://github.com/saghen/blink.cmp). **GitHub Copilot** is available but [off until you turn it on](#github-copilot-opt-in).
+- 📝 **Markdown** rendered in the buffer ([render-markdown](https://github.com/MeanderingProgrammer/render-markdown.nvim)), with auto-aligning tables ([vim-table-mode](https://github.com/dhruvasagar/vim-table-mode)).
+- 🪟 Quick splits, tabs, and a bottom terminal that `~` toggles.
+- 🌳 Treesitter, Telescope, oil, gitsigns, which-key, Trouble, todo-comments, mini.\*. `<F1>` opens a cheatsheet of every key.
 
 > **Theme:** a faithful port of [webfreak's "Cute Pink Light"](https://marketplace.visualstudio.com/items?itemName=webfreak.cute-theme) VS Code theme.
 > **Nyan cat:** the position indicator is based on [nyan-modoki.vim](https://github.com/nefo-mi/nyan-modoki.vim) (a port of [nyan-mode.el](https://github.com/TeMPOraL/nyan-mode)).
+
+## Quick start
+
+```sh
+mv ~/.config/nvim ~/.config/nvim.bak 2>/dev/null           # keep your old config
+git clone https://github.com/kitkatdafu/nvim.git ~/.config/nvim
+nvim                                                        # plugins install on first launch
+```
+
+Then run `:checkhealth cute` inside Neovim and install whatever it flags. The
+[install steps](#install--linux) below cover everything, in order, for each OS.
+
+## Contents
+
+- [Requirements](#requirements) · [Install: Linux](#install--linux) · [Install: macOS](#install--macos) · [First launch](#first-launch--verify) · [Troubleshooting](#troubleshooting)
+- Languages: [Python / uv](#uv-workflow) · [C / C++](#c--c) · [Rust](#rust)
+- [su99est](#su99est--next-action-hints) · [GitHub Copilot](#github-copilot-opt-in) · [Markdown](#markdown)
+- [Keymaps](#keymaps) · [Layout](#layout) · [Customizing](#customizing)
 
 ---
 
@@ -157,7 +192,7 @@ and Rust.
 ## First launch + verify
 
 ```sh
-git clone <your-repo-url> ~/.config/nvim     # this repo IS the nvim config
+git clone https://github.com/kitkatdafu/nvim.git ~/.config/nvim   # this repo IS the nvim config
 nvim                                          # lazy.nvim installs every plugin, then parsers build
 ```
 
@@ -565,10 +600,13 @@ hints every prefix; `<F1>` opens a cheatsheet.
 init.lua                 leaders, Copilot flag, load config/, bootstrap lazy, apply theme
 lua/config/              options · keymaps · autocmds · python (uv resolver + run/repl)
                          cc   (C/C++ toolchain: build · run · debug · filetypes)
-                         rust (Cargo / rustc: build · run · test · debug)
+                         rust (Cargo / rustc: build · run · test · debug · cargo add/doc ·
+                               rust-analyzer extras)
                          local.lua — yours, git-ignored, loaded automatically if present
 lua/cute/                colorscheme (init) · lualine theme · nyan · cheatsheet · health
-lua/plugins/             one file per concern (lsp, completion, copilot, dap, …)
+lua/su99est/             next-action hints: state · rules · history · llm (OpenRouter) · ui
+lua/plugins/             one file per concern: lsp, completion, conform, dap, neotest,
+                         telescope, treesitter, crates, su99est, copilot, …
 colors/cute.lua          :colorscheme cute entrypoint
 ```
 
@@ -576,8 +614,8 @@ colors/cute.lua          :colorscheme cute entrypoint
 
 - **Per-machine tweaks:** create `lua/config/local.lua` (git-ignored). It's loaded
   automatically after the toolchain modules and before plugins, so it can flip
-  `vim.g.cute_copilot` and change `require("config.cc").settings` /
-  `require("config.rust").settings`.
+  `vim.g.cute_copilot`, set `vim.g.su99est = { … }`, and change
+  `require("config.cc").settings` / `require("config.rust").settings`.
 - **Theme:** edit the palette in `lua/cute/init.lua`. Prefer a maintained theme?
   Swap the `colorscheme` call in `init.lua` for catppuccin (latte) or rose-pine (dawn).
 - **More LSP servers:** add `vim.lsp.config(name, {...})` + `vim.lsp.enable(name)`
