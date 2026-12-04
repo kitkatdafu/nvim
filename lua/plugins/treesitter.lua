@@ -7,7 +7,7 @@
 --     `stdpath("data")/site`, NOT the old `<plugin>/parser/` dir;
 --   • highlighting is NOT auto-enabled — Neovim owns it; we start it per buffer
 --     with `vim.treesitter.start()` in a FileType autocmd;
---   • injections (markdown_inline, regex, latex math) are automatic — no setup;
+--   • injections (markdown_inline, regex, doxygen, printf) are automatic;
 --   • indentation is provided here but experimental, enabled via `indentexpr`.
 return {
   "nvim-treesitter/nvim-treesitter",
@@ -41,18 +41,29 @@ return {
       "make",
       "doxygen", -- injected into /** … */ comments by the c/cpp queries
       "printf", -- injected into printf/scanf format strings
+      -- Rust
+      "rust",
     }
-    -- `latex` (math inside markdown) isn't shipped precompiled — the tree-sitter
-    -- CLI must generate it. Request it only when that CLI is on PATH, else the
-    -- install errors where it's absent. render-markdown needs this parser to
-    -- render $…$ / $$…$$; without it, math falls back to raw source.
-    if vim.fn.executable("tree-sitter") == 1 then
-      table.insert(parsers, "latex")
-    end
 
     -- Install (or update) the parsers. No-op for ones already present; async, so
     -- it never blocks startup. `:TSUpdate` (the build step) refreshes them later.
-    require("nvim-treesitter").install(parsers)
+    -- Every parser on `main` is compiled locally by the `tree-sitter` CLI plus a
+    -- C compiler. Without them each install fails with its own error on every
+    -- start (a fresh Linux box is the usual case), so say it ONCE instead.
+    -- Neovim's bundled parsers (c, lua, markdown, query, vim, vimdoc) keep
+    -- highlighting meanwhile.
+    local has_cc = vim.fn.executable("cc") == 1 or vim.fn.executable("gcc") == 1 or vim.fn.executable("clang") == 1
+    if vim.fn.executable("tree-sitter") == 1 and has_cc then
+      require("nvim-treesitter").install(parsers)
+    else
+      vim.schedule(function()
+        vim.notify(
+          "treesitter: parsers not installed — needs the `tree-sitter` CLI (>= 0.26.1) and a C compiler.\n"
+            .. "See :checkhealth cute for the install command on this OS, then :TSUpdate.",
+          vim.log.levels.WARN
+        )
+      end)
+    end
 
     -- C/C++ use Neovim's built-in 'cindent' instead (see lua/config/cc.lua):
     -- nvim-treesitter's C/C++ indent is experimental, and a non-empty

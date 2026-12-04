@@ -1,7 +1,8 @@
--- Formatting — conform.nvim driving ruff (Python) and clang-format (C/C++),
--- format-on-save. Order matters for Python: organize imports first, then format.
--- ruff must be on PATH; clang-format is found via config.cc (the Xcode Command
--- Line Tools ship it, but not on $PATH).
+-- Formatting — conform.nvim driving ruff (Python), clang-format (C/C++) and
+-- rustfmt (Rust), format-on-save. Order matters for Python: organize imports
+-- first, then format. ruff must be on PATH; clang-format is found via config.cc
+-- (off-PATH on macOS's Command Line Tools, versioned `clang-format-18` on
+-- Debian/Ubuntu); rustfmt via config.rust (which also skips a bare rustup proxy).
 return {
   "stevearc/conform.nvim",
   event = { "BufWritePre" },
@@ -34,6 +35,10 @@ return {
     local function clang_format_if_present()
       return cc.clang_format() and { "clang-format" } or {}
     end
+    -- conform's built-in rustfmt reads the edition from Cargo.toml itself.
+    local function rustfmt_if_present()
+      return require("config.rust").component("rustfmt") and { "rustfmt" } or {}
+    end
 
     -- Respect a project's own .clang-format; only when there isn't one, fall
     -- back to a style that matches this config's editor defaults instead of
@@ -61,11 +66,12 @@ return {
         cuda = clang_format_if_present,
         objc = clang_format_if_present,
         objcpp = clang_format_if_present,
+        rust = rustfmt_if_present,
       },
       formatters = {
         ["clang-format"] = {
           -- Called twice per format (availability check + argv build), so the
-          -- resolver behind cc.clang_format() memoizes its xcrun lookup.
+          -- resolver behind cc.clang_format() memoizes its lookup.
           command = function()
             return cc.clang_format() or "clang-format"
           end,

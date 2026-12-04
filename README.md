@@ -1,21 +1,22 @@
-# 🌸 cute.nvim — a Python / AI-ML + C/C++ Neovim config
+# 🌸 cute.nvim — a Python + C/C++ + Rust Neovim config for Linux and macOS
 
-A hand-rolled, **uv-native** Neovim setup for Python and AI/ML work — plus a
-first-class **C/C++** toolchain — wrapped in a **cute pink light theme** with a
-**Nyan-cat statusline**. Neovim 0.12+, lazy.nvim.
+A hand-rolled, **uv-native** Neovim setup for Python, with first-class **C/C++**
+and **Rust** toolchains — wrapped in a **cute pink light theme** with a
+**Nyan-cat statusline**. Neovim 0.12+, lazy.nvim. Works the same on Linux
+(Ubuntu/Debian, Fedora, Arch) and macOS.
 
-- 🧠 **LSP** — [pyrefly](https://github.com/facebook/pyrefly) (Meta's type checker) for types & hover + [ruff](https://docs.astral.sh/ruff/) for lint / code actions / import sorting
-- ⚙️ **C/C++** — clangd (with in-process clang-tidy), clang-format, lldb debugging, and **`<leader>rr` to compile & run anything** — one file or a whole CMake project. Needs nothing installed beyond Xcode's Command Line Tools.
+- 🧠 **LSP** — [pyrefly](https://github.com/facebook/pyrefly) (types & hover) + [ruff](https://docs.astral.sh/ruff/) (lint / code actions / import sorting), clangd, rust-analyzer
+- ⚙️ **C/C++** — clang *or* gcc, clangd (with in-process clang-tidy), clang-format, and **`<leader>rr` to compile & run anything** — one file or a whole CMake / Makefile project
+- 🦀 **Rust** — rust-analyzer (clippy on save), rustfmt, and the same **`<leader>rr`**: `cargo build` with errors in the quickfix list, then runs the right binary; tests via rust-analyzer
+- 🐞 **Debug / test** — nvim-dap with debugpy, **gdb (Linux) / lldb-dap (macOS) / codelldb** for C, C++ and Rust; [neotest](https://github.com/nvim-neotest/neotest) (pytest), ctest, `cargo test`
 - 🔍 **Hover-on-idle** — rest on a symbol for 3s (or `<leader>ch`) to pop its definition in a corner window that never covers your code; `<leader>cH` toggles it
-- 🎨 **Format** — ruff via [conform.nvim](https://github.com/stevearc/conform.nvim), format-on-save
-- ⚡ **Completion** — [blink.cmp](https://github.com/saghen/blink.cmp) with GitHub Copilot in the menu
-- 🤖 **AI** — [copilot.lua](https://github.com/zbirenbaum/copilot.lua) + [CopilotChat](https://github.com/CopilotC-Nvim/CopilotChat.nvim) (browser login, **no API key**)
-- 📓 **Jupyter / data science** — [molten](https://github.com/benlubas/molten-nvim) + [jupytext](https://github.com/GCBallesteros/jupytext.nvim) + [image.nvim](https://github.com/3rd/image.nvim) (inline plots)
-- 🐞 **Debug / test** — nvim-dap + dap-python + [neotest](https://github.com/nvim-neotest/neotest) (pytest), all on the uv venv
-- 📝 **Markdown** — [render-markdown](https://github.com/MeanderingProgrammer/render-markdown.nvim) live rendering (tables, callouts, **LaTeX math**), [vim-table-mode](https://github.com/dhruvasagar/vim-table-mode) auto-tables, [marksman](https://github.com/artempyanykh/marksman) LSP
+- 🎨 **Format on save** — ruff, clang-format, rustfmt via [conform.nvim](https://github.com/stevearc/conform.nvim)
+- ⚡ **Completion** — [blink.cmp](https://github.com/saghen/blink.cmp)
+- 📝 **Markdown** — [render-markdown](https://github.com/MeanderingProgrammer/render-markdown.nvim) in-buffer rendering, [vim-table-mode](https://github.com/dhruvasagar/vim-table-mode) auto-tables, optional [marksman](https://github.com/artempyanykh/marksman) LSP
+- 🤖 **AI (opt-in, off by default)** — [copilot.lua](https://github.com/zbirenbaum/copilot.lua) + [CopilotChat](https://github.com/CopilotC-Nvim/CopilotChat.nvim)
 - 🪟 **Windows · tabs · terminal** — quick splits (`<leader>w`), tabs (`<leader><Tab>`), and a toggleable bottom-split terminal on `~`
 - 🌳 Treesitter, Telescope, oil, gitsigns, which-key, trouble, todo-comments, mini.\*
-- 📦 **uv everywhere** — every Python tool targets the project's `.venv` automatically
+- 🩺 **`:checkhealth cute`** — checks every prerequisite and prints the exact install command for *your* OS
 
 > **Theme:** a faithful port of [webfreak's "Cute Pink Light"](https://marketplace.visualstudio.com/items?itemName=webfreak.cute-theme) VS Code theme.
 > **Nyan cat:** the position indicator is based on [nyan-modoki.vim](https://github.com/nefo-mi/nyan-modoki.vim) (a port of [nyan-mode.el](https://github.com/TeMPOraL/nyan-mode)).
@@ -24,53 +25,213 @@ first-class **C/C++** toolchain — wrapped in a **cute pink light theme** with 
 
 ## Requirements
 
-| Tool | Why | Install (macOS) |
-|------|-----|-----------------|
-| **Neovim ≥ 0.12** | nvim-treesitter `main` branch | `brew upgrade neovim` |
-| **tree-sitter CLI** ≥ 0.26.1 | builds TS parsers (`main` branch) | `brew install tree-sitter-cli` (plain `tree-sitter` formula is library-only) — or prebuilt binary → `~/.local/bin` |
-| **[uv](https://docs.astral.sh/uv/)** | Python env + running | `curl -LsSf https://astral.sh/uv/install.sh \| sh` |
-| **Xcode Command Line Tools** | C/C++: clang, clangd, clang-format, lldb-dap | `xcode-select --install` |
-| **CMake** *(optional)* | C/C++ project builds + ctest | `brew install cmake` |
-| **Ninja** *(optional)* | faster CMake builds (auto-detected) | `brew install ninja` |
-| **cmake-language-server** *(optional)* | LSP for `CMakeLists.txt` | `uv tool install cmake-language-server` |
-| **ripgrep, fd** | Telescope | `brew install ripgrep fd` |
-| **Node ≥ 22** | Copilot | `brew install node` |
-| **A Nerd Font** | icons | `brew install --cask font-jetbrains-mono-nerd-font` |
-| **ImageMagick** | inline images + math | `brew install imagemagick` |
-| **Graphics terminal** | inline plots + **math images** | `brew install --cask ghostty` (or kitty) |
-| **LaTeX** (`pdflatex`) | typeset math images | [MacTeX](https://tug.org/mactex/) / BasicTeX, or `brew install --cask mactex-no-gui` |
-| **marksman** *(optional)* | Markdown LSP (links/headings) | `brew install marksman` |
-| **utftex** / pylatexenc *(optional)* | text-math fallback (non-graphics terminals) | `brew install utftex` (2D) or `uv tool install pylatexenc` (`latex2text`) |
+Everything the config uses, and which parts of it stop working without it.
+Nothing marked *optional* is needed to start Neovim.
 
-> **Inline images** (notebook plots) need a terminal speaking the **kitty graphics
-> protocol** — Ghostty or kitty (WezTerm needs the `sixel` backend). In
-> Terminal.app / iTerm2 images won't render, but text output still works.
+| Tool | Needed for | |
+|------|------------|---|
+| **Neovim ≥ 0.12** | everything (nvim-treesitter `main` branch) | required |
+| **git, curl, unzip** | lazy.nvim clones plugins; blink.cmp downloads its matcher | required |
+| **C compiler + make** | builds treesitter parsers and telescope-fzf-native | required |
+| **tree-sitter CLI ≥ 0.26.1** | syntax parsers (`main` compiles every parser locally) | required |
+| **ripgrep**, **fd** | Telescope live grep / find files | required / recommended |
+| **A Nerd Font** | icons | recommended |
+| **Clipboard tool** | `wl-clipboard` (Wayland) or `xclip`/`xsel` (X11) — Linux only; SSH and tmux need none | recommended |
+| **uv**, **ruff**, **pyrefly** | Python: envs + running, lint/format, types | for Python |
+| **clangd**, **clang-format** | C/C++ LSP + formatting | for C/C++ |
+| **gdb ≥ 14** *or* **lldb-dap** *or* **codelldb** | debugging C/C++/Rust | for debugging |
+| **cmake** (+ **ninja**) | CMake projects + ctest | optional |
+| **rustup** → cargo, rustc, rust-analyzer, rust-src, clippy, rustfmt | Rust | for Rust |
+| **marksman** | Markdown LSP (link/heading completion) | optional |
+| **Node.js ≥ 22** | GitHub Copilot — only if you enable it | optional |
 
-## Install
+The sections below install all of it, in order. Pick your OS, run the blocks,
+then [launch and verify](#first-launch--verify).
+
+## Install — Linux
+
+### Ubuntu / Debian
+
+Tested on Ubuntu 24.04. Ubuntu 22.04 and Debian 12 work too, but see the
+[gdb note](#gdb-is-older-than-14-ubuntu-2204-debian-12) for debugging.
 
 ```sh
-# This repo IS your nvim config — clone it to ~/.config/nvim
-git clone <your-repo-url> ~/.config/nvim
+# 1. Build tools, search tools, clipboard
+sudo apt update
+sudo apt install -y build-essential git curl unzip ripgrep fd-find
+sudo apt install -y wl-clipboard     # Wayland desktop — or `xclip` on X11; skip on a server
+#    Debian/Ubuntu name fd's binary `fdfind`; Telescope finds it as-is.
 
-# Python language tools (uv puts them on PATH)
-uv tool install pyrefly
+# 2. Neovim >= 0.12 — apt's neovim is far too old. Either the official tarball…
+curl -LO https://github.com/neovim/neovim/releases/latest/download/nvim-linux-x86_64.tar.gz
+sudo tar -C /opt -xzf nvim-linux-x86_64.tar.gz
+sudo ln -sf /opt/nvim-linux-x86_64/bin/nvim /usr/local/bin/nvim
+#    (ARM: nvim-linux-arm64.tar.gz)  …or the snap:  sudo snap install nvim --classic
+
+# 3. C / C++: gcc/g++ came with build-essential; add the language server,
+#    formatter, debugger and (optionally) CMake.
+sudo apt install -y clangd clang-format gdb cmake ninja-build
+#    Optional: `clang` (preferred over gcc when present), `lldb`.
+#    Only the versioned binary installed (clangd-18, clang-format-18)? That's fine —
+#    the config finds versioned LLVM tools on its own.
+
+# 4. Rust, via rustup (needs nothing from apt beyond step 1)
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+. "$HOME/.cargo/env"                   # fish: source "$HOME/.cargo/env.fish"
+rustup component add rust-analyzer rust-src clippy rustfmt
+
+# 5. tree-sitter CLI >= 0.26.1 — not packaged by apt. Build it with cargo…
+cargo install --locked tree-sitter-cli
+#    …or use the prebuilt binary (ARM: tree-sitter-linux-arm64.gz):
+#    mkdir -p ~/.local/bin && curl -L https://github.com/tree-sitter/tree-sitter/releases/latest/download/tree-sitter-linux-x64.gz \
+#      | gunzip > ~/.local/bin/tree-sitter && chmod +x ~/.local/bin/tree-sitter
+
+# 6. Python tooling (the uv installer puts ~/.local/bin on your PATH)
+curl -LsSf https://astral.sh/uv/install.sh | sh
 uv tool install ruff
+uv tool install pyrefly
 
-# C/C++ needs nothing extra — clangd, clang-format and lldb-dap all ship with
-# the Command Line Tools (the config finds the off-PATH ones via `xcrun -f`):
-xcode-select --install
-brew install cmake                 # only for CMake projects + ctest
+# 7. A Nerd Font — then select "JetBrainsMono Nerd Font" in your terminal's settings
+mkdir -p ~/.local/share/fonts
+curl -fLo /tmp/JBM.zip https://github.com/ryanoasis/nerd-fonts/releases/latest/download/JetBrainsMono.zip
+unzip -o /tmp/JBM.zip -d ~/.local/share/fonts/JetBrainsMono && fc-cache -f
 
-# Optional: richer Markdown (LSP completion + math rendering)
-brew install marksman              # link / heading / reference completion
-uv tool install pylatexenc         # `latex2text` → renders LaTeX math (or utftex)
-
-# First launch installs all plugins, then:
-nvim
-#   :Lazy sync             — install/update plugins
-#   :Copilot auth          — sign in to GitHub Copilot (browser)
-#   :checkhealth           — verify rg / fd / node / providers
+# 8. Optional: Markdown LSP
+sudo snap install marksman
+#    or: curl -L -o ~/.local/bin/marksman https://github.com/artempyanykh/marksman/releases/latest/download/marksman-linux-x64 && chmod +x ~/.local/bin/marksman
 ```
+
+### Fedora
+
+Same steps; only the package names differ. Steps 4–8 are identical.
+
+```sh
+sudo dnf install gcc gcc-c++ make git curl unzip ripgrep fd-find wl-clipboard \
+                 clang-tools-extra gdb cmake ninja-build
+sudo dnf install neovim      # check `nvim --version` is >= 0.12; otherwise use the tarball above
+```
+
+`clang-tools-extra` provides both clangd and clang-format.
+
+### Arch
+
+```sh
+sudo pacman -S --needed base-devel git curl unzip ripgrep fd wl-clipboard \
+                        neovim tree-sitter-cli clang gdb cmake ninja rustup
+rustup default stable
+rustup component add rust-analyzer rust-src clippy rustfmt
+```
+
+`clang` provides clangd and clang-format. Then steps 6–8 from Ubuntu.
+
+## Install — macOS
+
+```sh
+# 1. Xcode Command Line Tools: clang, clangd, clang-format, lldb-dap, git, make.
+#    (clang-format and lldb-dap aren't on $PATH; the config finds them via `xcrun -f`.)
+xcode-select --install
+
+# 2. Homebrew packages (https://brew.sh)
+brew install neovim ripgrep fd tree-sitter-cli cmake ninja
+#    `tree-sitter-cli`, not `tree-sitter` — the plain formula is library-only.
+brew install --cask font-jetbrains-mono-nerd-font   # then select it in your terminal
+
+# 3. Rust
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+. "$HOME/.cargo/env"
+rustup component add rust-analyzer rust-src clippy rustfmt
+
+# 4. Python tooling
+curl -LsSf https://astral.sh/uv/install.sh | sh
+uv tool install ruff
+uv tool install pyrefly
+
+# 5. Optional: Markdown LSP
+brew install marksman
+```
+
+There is no gdb on Apple Silicon; lldb-dap from step 1 is the debugger for C, C++
+and Rust.
+
+## First launch + verify
+
+```sh
+git clone <your-repo-url> ~/.config/nvim     # this repo IS the nvim config
+nvim                                          # lazy.nvim installs every plugin, then parsers build
+```
+
+Inside Neovim:
+
+```vim
+:checkhealth cute     " every prerequisite above — with the install command for this OS
+:Lazy                 " plugin status
+```
+
+Fix anything `:checkhealth cute` flags, restart, and you're done. If parsers were
+skipped because the tree-sitter CLI was missing, run `:TSUpdate` once it's installed.
+
+## GitHub Copilot (opt-in)
+
+Copilot is **disabled by default**: its plugins aren't installed or loaded, there's
+no Copilot source in the completion menu, and the `<leader>a` keys don't exist.
+To turn it on for a machine, create the git-ignored `lua/config/local.lua`:
+
+```lua
+vim.g.cute_copilot = true
+```
+
+(or try it for one session with `NVIM_COPILOT=1 nvim`). Then restart, let lazy
+install the plugins, and sign in with `:Copilot auth` (browser login, no API key).
+Copilot needs **Node.js ≥ 22**: `brew install node` on macOS. On Linux, distro
+Node is usually too old; use [NodeSource](https://github.com/nodesource/distributions)
+or `curl -fsSL https://fnm.vercel.app/install | bash && fnm install 22`.
+
+With it on, Copilot suggestions show at the top of the blink.cmp menu (ghost text
+stays off), and `<leader>a` opens CopilotChat (`aa` chat · `am` model · `ap` prompts ·
+`aq` quick chat · visual `ae`/`af`/`at`/`ar`).
+
+## Troubleshooting
+
+#### `treesitter: parsers not installed` at startup
+The `tree-sitter` CLI (≥ 0.26.1) or a C compiler is missing. Install it (step 5
+on Linux, `brew install tree-sitter-cli` on macOS), restart, and run `:TSUpdate`.
+Until then C, Lua, Markdown and Vimscript still highlight (Neovim bundles those
+parsers); Python, C++ and Rust don't.
+
+#### clangd: `'iostream' file not found` (Ubuntu / Debian)
+clang (and so clangd) picks the *newest* GCC under `/usr/lib/gcc/<triple>/N`. Some
+package pulled in `libgcc-14-dev` without the matching C++ headers.
+`:checkhealth cute` names the version; install its headers, e.g.
+`sudo apt install libstdc++-14-dev`. (For CMake projects the config also passes
+`--query-driver`, so clangd asks g++ itself.)
+
+#### Yanking doesn't reach the system clipboard (Linux)
+Install `wl-clipboard` (Wayland) or `xclip` (X11). Over SSH without either, the
+config sends yanks to your *local* terminal with OSC 52 automatically, and `p`
+pastes from Neovim's own register. Inside tmux, add `set -g set-clipboard on` to
+`~/.tmux.conf`.
+
+#### rust-analyzer: `Unknown binary 'rust-analyzer' in official toolchain`
+rustup put a proxy on `$PATH` but the component isn't installed:
+`rustup component add rust-analyzer rust-src`. The config doesn't start the
+server until it is, so you get no error spam meanwhile.
+
+#### Rust tools aren't found when Neovim is started from a desktop launcher
+Nothing to do: the config adds `~/.cargo/bin` (or `$CARGO_HOME/bin`) to Neovim's
+`$PATH` when it exists, so the LSP, rustfmt and cargo resolve however Neovim was started.
+
+#### gdb is older than 14 (Ubuntu 22.04, Debian 12)
+gdb learned the Debug Adapter Protocol in version 14. On older releases install
+lldb from [apt.llvm.org](https://apt.llvm.org) (its `lldb-dap-NN` is found
+automatically) or put [codelldb](https://github.com/vadimcn/codelldb/releases) on
+`$PATH`. `:checkhealth cute` shows which debugger was picked.
+
+#### The debugger starts, but the program dies immediately (Linux)
+Check `cat /proc/sys/kernel/yama/ptrace_scope`. At `2` or `3`, no debugger may
+trace programs (Ubuntu's default is `1`). If it was set on purpose as hardening,
+debug elsewhere; otherwise find the setting with
+`grep -rn ptrace_scope /etc/sysctl.conf /etc/sysctl.d/`. A value of `3` can only
+be lowered by a reboot.
 
 ## uv workflow
 
@@ -81,8 +242,8 @@ needed; just launch `nvim` from inside the project.
 
 ```sh
 uv init my-project && cd my-project
-uv add numpy pandas                              # runtime deps
-uv add --dev debugpy pytest ipython ipykernel    # dev tooling used by this config
+uv add numpy pandas                     # runtime deps
+uv add --dev debugpy pytest ipython     # dev tooling used by this config
 nvim main.py
 ```
 
@@ -93,42 +254,21 @@ nvim main.py
 | `<leader>rs` | `uv sync` |
 | `<leader>ra` | `uv add <pkg>` (prompts) |
 
-> After creating/changing the venv (`uv sync`), run `:LspRestart` so pyrefly/ruff
+> After creating/changing the venv (`uv sync`), run `:lsp restart` so pyrefly/ruff
 > re-resolve it. To **pin** the interpreter explicitly, add to `pyproject.toml`:
 > ```toml
 > [tool.pyrefly]
 > python-interpreter-path = ".venv/bin/python"
 > ```
 
-## Jupyter / molten setup
-
-molten is a Python *remote plugin*; its host needs `pynvim` + `jupyter_client`.
-Use a dedicated venv (kept separate from your projects). Until you do this,
-`:UpdateRemotePlugins` will warn — that's expected.
-
-```sh
-# 1. Dedicated Neovim Python host (init.lua auto-detects this path)
-python3 -m venv ~/.virtualenvs/neovim
-~/.virtualenvs/neovim/bin/python -m pip install \
-  pynvim jupyter_client cairosvg pnglatex plotly kaleido nbformat ipykernel pillow
-
-# 2. Per-project kernel (run inside your uv project)
-uv add --dev ipykernel
-uv run python -m ipykernel install --user --name my-project --display-name "Python (my-project)"
-```
-
-Then in Neovim: `:UpdateRemotePlugins` (once), restart, open a `.py`/`.ipynb`,
-`<localleader>mi` to pick the kernel, and evaluate cells with `<localleader>e` /
-`<localleader>rl`. `.ipynb` files open as `# %%`-delimited Python (full LSP) via
-jupytext, and saved cell outputs round-trip.
-
 ## C / C++
 
 Everything lives in [`lua/config/cc.lua`](lua/config/cc.lua) — the single source of
 truth for how C/C++ is built, run and debugged (the mirror of `config/python.lua`).
-**No extra plugins**: clangd, clang-format and lldb-dap all ship with the Xcode
-Command Line Tools, and the two that aren't on `$PATH` are resolved through
-`xcrun -f`.
+**No extra plugins.** Tools are found on `$PATH` first; then, on macOS, through
+`xcrun -f` (the Command Line Tools keep clang-format and lldb-dap off `$PATH`); on
+Linux, as Debian/Ubuntu's versioned LLVM binaries (`clangd-18`,
+`/usr/lib/llvm-18/bin/…`). The compiler is clang when installed, else gcc.
 
 ### Compile & run: `<leader>rr`
 
@@ -140,9 +280,10 @@ One key, and it does the right thing for the buffer you're in:
 | a `CMakeLists.txt` above it | configures if needed → builds → runs the executable target |
 | a `Makefile` above it | `make run` if that rule exists, else builds and runs the binary |
 
-Compiler errors go to the **quickfix list**, typed and jumpable, with the cursor
-dropped on the first one. Output appears in a reusable bottom split whose winbar
-reports the exit code and wall time (`✓ hello · exit 0 · 12ms`). `q` closes it.
+Compiler errors (clang's or gcc's, linker errors included) go to the **quickfix
+list**, typed and jumpable, with the cursor dropped on the first one. Output appears
+in a reusable bottom split whose winbar reports the exit code and wall time
+(`✓ hello · exit 0 · 12ms`). `q` closes it.
 
 Two conveniences for exercises and competitive programming: if a `<name>.in` (or
 `input.txt`) sits next to the source it is **piped to stdin automatically**, and
@@ -158,7 +299,7 @@ Two conveniences for exercises and competitive programming: if a `<name>.in` (or
 <leader>rq   build errors (quickfix)    <leader>rf   show the build settings
 <leader>rn   write a project .clangd    <leader>rP   scaffold a CMakeLists.txt
 <leader>tt   ctest (all)                <leader>tf   ctest — pick one test
-<leader>dR   build with -g & debug      <leader>cS / ⌥o   switch source ↔ header
+<leader>dR   build with -g & debug      <leader>cS / <M-o>   switch source ↔ header
 ```
 
 Same thing as commands, for scripting: `:CcRun`, `:CcBuild`, `:CcDebug`, `:CcTest`,
@@ -166,9 +307,10 @@ Same thing as commands, for scripting: `:CcRun`, `:CcBuild`, `:CcDebug`, `:CcTes
 
 ### Defaults
 
-`-std=c++23` / `-std=c17`, `-Wall -Wextra -Wpedantic`, `-g -O0`, 4-space indent,
-100-column guide. `<leader>rf` prints the current settings; override them in your
-own config, e.g. `require("config.cc").settings.std.cpp = "c++20"`.
+`-std=c++23` / `-std=c17` (clang ≥ 17 and gcc ≥ 11 accept both), `-Wall -Wextra
+-Wpedantic`, `-g -O0`, 4-space indent, 100-column guide. `<leader>rf` prints the
+current settings; override them in `lua/config/local.lua`, e.g.
+`require("config.cc").settings.std.cpp = "c++20"`.
 
 `<leader>rz` turns on **AddressSanitizer + UBSan** (with
 `-fno-sanitize-recover=undefined`, so undefined behaviour actually fails the run
@@ -181,26 +323,30 @@ Bare files work with no setup: a lone `.cpp` is told it's C++23 through clangd's
 `compile_commands.json` anywhere. (C and C++ get separate clangd configs because
 clangd rejects a C++ `-std` outright on a `.c` file.) CMake projects get a real
 compilation database — `<leader>rg` passes `-DCMAKE_EXPORT_COMPILE_COMMANDS=ON`,
-and clangd finds `build/compile_commands.json` on its own.
+and clangd finds `build/compile_commands.json` on its own. On Linux clangd also
+gets `--query-driver` for the system gcc/clang, so it reads the include paths
+from the compiler your build actually uses.
 
 Inlay hints (parameter names, deduced types) are **on** in C/C++ buffers —
 `<leader>ci` toggles them. clang-tidy runs *inside* clangd, so no separate binary
 is needed; with no config, though, zero checks are enabled. `<leader>rn` writes a
 project `.clangd` that turns on a sane set (`bugprone-*`, `performance-*`,
 `modernize-*`, `readability-*`), pins the standard per file extension, and quiets
-IncludeCleaner. On macOS the machine-wide equivalent lives at
-`~/Library/Preferences/clangd/config.yaml` — **not** `~/.config/clangd`.
+IncludeCleaner. The machine-wide equivalent is `~/.config/clangd/config.yaml` on
+Linux and `~/Library/Preferences/clangd/config.yaml` on macOS.
 
 ### Debugging
 
-`<leader>dR` rebuilds with `-g` and launches lldb-dap; `<F5>`/`<leader>dc` and the
-rest of the `<leader>d` maps behave as they do for Python. Breakpoints need the
-debug info macOS keeps *outside* the binary in a sibling `.dSYM` bundle, which a
-one-step `clang++ -g` build creates automatically — so build through
-`<leader>dR`/`<leader>rb` rather than stripping or moving binaries by hand. The
-debuggee's stdout appears in the dap REPL (`<leader>dr`); it has **no interactive
-stdin**, because macOS refuses to let the adapter attach to its own Apple-signed
-launcher process.
+`<leader>dR` rebuilds with `-g` and launches the first debugger found:
+**lldb-dap → codelldb → gdb ≥ 14** (`gdb --interpreter=dap` is built in, so on
+Linux `apt install gdb` is all it takes). `<F5>`/`<leader>dc` and the rest of the
+`<leader>d` maps behave as they do for Python. The debuggee's stdout appears in the
+dap REPL (`<leader>dr`); it has **no interactive stdin**.
+
+On macOS, breakpoints need the debug info kept *outside* the binary in a sibling
+`.dSYM` bundle, which a one-step `clang++ -g` build creates automatically — so
+build through `<leader>dR`/`<leader>rb` rather than stripping or moving binaries
+by hand.
 
 ### Formatting
 
@@ -216,15 +362,85 @@ treesitter's experimental indent — namespaces and `extern "C"` don't add a lev
 access specifiers sit at half a shiftwidth, and `case X: { … }` blocks and lambdas
 indent correctly. Whole-file reflow is clang-format's job (`<leader>cf`).
 
+## Rust
+
+[`lua/config/rust.lua`](lua/config/rust.lua) is to Cargo what `cc.lua` is to
+C/C++ — same keys, same run window, same quickfix behaviour. **No extra plugins**:
+rust-analyzer runs on Neovim's built-in LSP client, and the run/test/debug
+commands are plain Lua.
+
+### Compile & run: `<leader>rr`
+
+| Your file | What `<leader>rr` does |
+|-----------|------------------------|
+| inside a Cargo package | `cargo build`, then runs the binary — the one whose source *is* this file (`src/main.rs`, `src/bin/x.rs`), else the only one, else asks once (`<leader>rp` re-asks) |
+| under `examples/` | `cargo build --example <name>`, then runs it |
+| a lone `.rs` (no `Cargo.toml`) | `rustc` into the cache dir, then runs it — like a single C file, `<name>.in` is piped to stdin |
+
+Builds use cargo's JSON messages, not its human output, so the quickfix list holds
+the exact span of every error and warning (followed out of macros like `println!`
+back to your code), with rustc's `help:` lines as their own jumpable entries.
+Programs run with `RUST_BACKTRACE=1`.
+
+```
+<leader>rr   build & run (smart)          <leader>rk   cargo check --all-targets
+<leader>rs   rustc + run this file alone  <leader>rx   cargo clippy --all-targets
+<leader>rb   cargo build                  <leader>rp   pick the binary to run
+<leader>rR   build & run with args…       <leader>ro   toggle dev / release
+<leader>ri   build & run with stdin…      <leader>rc   cargo clean
+<leader>rl   re-run the last command      <leader>rf   show toolchain + settings
+<leader>rq   build errors (quickfix)
+<leader>tt   test under the cursor        <leader>tf   pick a test in this file
+<leader>tA   cargo test --workspace
+<leader>dR   build & debug the binary     <leader>dn   debug the test under the cursor
+```
+
+Commands: `:RsRun [args]`, `:RsBuild`, `:RsCheck`, `:RsClippy`, `:RsTest [filter]`,
+`:RsDebug`, `:RsClean`, `:RsInfo`. (`Rs`, because Neovim's bundled Rust ftplugin
+already owns `:RustRun`, `:RustTest`, `:Cargo`, `:Crun`, … — those still work, and
+so does plain `:make`, through `compiler cargo`.)
+
+### Language server
+
+rust-analyzer starts for any `.rs` file once installed (`rustup component add
+rust-analyzer rust-src` — without `rust-src` it can't see the standard library).
+On-save checks use **clippy** when it's installed, inlay hints (types, parameter
+names) are on (`<leader>ci` toggles), and `:LspCargoReload` reloads the workspace
+after editing `Cargo.toml`. Formatting is **rustfmt** on save, honouring the
+project's `rustfmt.toml` and edition.
+
+### Tests
+
+`<leader>tt` asks rust-analyzer which test (or test module) contains the cursor
+and runs exactly that, in the run window. Without rust-analyzer it falls back to
+`cargo test <name of the enclosing #[test] fn>`. `<leader>tf` lists every test in
+the file.
+
+### Debugging
+
+`<leader>dR` builds a dev profile and launches the binary; `<leader>dn` builds the
+test binary (`cargo test --no-run`) and debugs just the test under the cursor.
+Rust prefers **codelldb** (native Rust type support), then **lldb-dap** (loaded
+with the toolchain's Rust formatters, as `rust-lldb` does), then **gdb ≥ 14** —
+through `rust-gdb` when available, for Rust pretty-printers.
+
+### Settings
+
+Override in `lua/config/local.lua`:
+
+```lua
+local rust = require("config.rust")
+rust.settings.release = true    -- build --release by default (<leader>ro toggles)
+rust.settings.edition = "2021"  -- single-file rustc edition (default: newest your rustc knows)
+rust.settings.clippy = false    -- rust-analyzer checks with `cargo check` instead
+```
+
 ## Markdown
 
 Open any `.md` and it renders in-buffer — headings, lists, code blocks, tables,
-callouts, and **LaTeX math** (`$…$` / `$$…$$`). Prose soft-wraps with spell-check on.
-
-**Math renders as real typeset images** via [snacks.image](https://github.com/folke/snacks.nvim):
-each formula is compiled with `pdflatex` and shown inline through the kitty graphics
-protocol — so it needs a graphics terminal (Ghostty/kitty) + ImageMagick + a LaTeX
-compiler. render-markdown handles everything else (headings, tables, callouts …).
+callouts, checkboxes. Prose soft-wraps with spell-check on. It's all pure Lua and
+Vimscript: no system packages and any terminal. LaTeX math is left as plain
+`$…$` source.
 
 | Key | Action |
 |-----|--------|
@@ -232,63 +448,52 @@ compiler. render-markdown handles everything else (headings, tables, callouts �
 | `<leader>mt` | Toggle table mode — then typing a pipe auto-builds & aligns tables |
 | `<leader>mT` | Tableize a visual selection (CSV/TSV → table) |
 
-Optional installs unlock the extras (everything else works without them):
-
-```sh
-brew install marksman          # LSP: link / heading / reference completion
-brew install utftex            # text-math fallback: 2D fraction bars, matrices, ∫/∑/√
-uv tool install pylatexenc     # `latex2text` — flat text-math fallback
-```
-
-> **Image math** (the default) needs a kitty-graphics terminal, `magick`, and a LaTeX
-> compiler (`pdflatex`/`tectonic`) — all driven by snacks.image, which conceals the
-> source and shows the rendered formula inline. **Prefer text math** instead (any
-> terminal, no images)? Set `latex = { enabled = true }` in `lua/plugins/markdown.lua`
-> and `image = { math = { enabled = false } }` in `lua/plugins/snacks.lua`; text
-> converters are tried in order — `utftex` (nice 2D) then `latex2text`. Either path
-> needs the `latex` treesitter parser (built by the `tree-sitter` CLI). With no
-> renderer at all, math shows as raw `$…$` source.
+Optionally install `marksman` for link / heading / reference completion and
+`gd` on links (see the install steps).
 
 ## Keymaps
 
 Leader = `Space`, localleader = `\`. `<leader>?` shows buffer-local maps; which-key
-hints every prefix.
+hints every prefix; `<F1>` opens a cheatsheet.
 
 | Prefix | Group | Highlights |
 |--------|-------|------------|
 | `<leader>f` | **find** | `ff` files · `fg` grep · `fb` buffers · `fr` recent · `/` in-buffer |
-| `<leader>c` | **code / lsp** | `cr` rename · `ca` action · `co` organize · `cf` format · `cd` diag · `ch`/`cH` hover popup |
-| `<leader>r` | **run / build** | *Python:* `rr` run · `ri` ipython · `rs` sync · `ra` add — *C/C++:* `rr` build&run · `rb` build · `rq` errors · `rz` sanitizers ([full list](#compile--run-leaderrr)) |
-| `<leader>t` | **test** | `tt` nearest · `tf` file · `td` debug · `ts` summary · `to` output — *C/C++:* `tt`/`tf` ctest |
-| `<leader>d` | **debug** | `db` breakpoint · `dc` continue · `du` UI · `dn` test method · `dR` build & debug (C/C++) |
-| `<leader>a` | **AI (copilot)** | `aa` chat · `am` models · `ap` prompts · `aq` quick · (visual) `ae`/`af`/`at`/`ar` |
+| `<leader>c` | **code / lsp** | `cr` rename · `ca` action · `co` organize · `cf` format · `cd` diag · `ci` inlay hints · `ch`/`cH` hover popup |
+| `<leader>r` | **run / build** | *Python:* `rr` run · `ri` ipython · `rs` sync · `ra` add — *C/C++ & Rust:* `rr` build&run · `rb` build · `rq` errors ([C/C++](#compile--run-leaderrr), [Rust](#compile--run-leaderrr-1)) |
+| `<leader>t` | **test** | `tt` nearest · `tf` file · `td` debug · `ts` summary · `to` output — *C/C++:* ctest — *Rust:* cargo test |
+| `<leader>d` | **debug** | `db` breakpoint · `dc` continue · `du` UI · `dn` debug test · `dR` build & debug (C/C++/Rust) |
 | `<leader>h` | **git hunk** | `hs` stage · `hr` reset · `hp` preview · `hb` blame · `]c`/`[c` nav |
 | `<leader>x` | **diagnostics** | `xx` Trouble · `xX` buffer · `]d`/`[d` jump |
 | `<leader>w` | **window** | `wv` split-v · `ws` split-h · `wc` close · `wo` only |
 | `<leader><Tab>` | **tabs** | `n` new · `c` close · `]`/`[` next/prev · `o` only |
 | `<leader>m` | **markdown** | `mr` render · `mt` table-mode · `mT` tableize |
+| `<leader>a` | **AI** | only when [Copilot is enabled](#github-copilot-opt-in) |
 | `~` | **terminal** | toggle a bottom-split shell — persists, respawns after `exit` |
-| `<localleader>` | **Jupyter** | `mi` init · `e` eval-op · `rl` line · `rr` re-eval · `os` output · `]x`/`[x` cells |
 | `gd` `K` `grn` `gra` | **LSP** | definition · hover · rename · code action (0.11 defaults) |
 | `-` | oil | edit the filesystem as a buffer |
 
 ## Layout
 
 ```
-init.lua                 leaders, host, load config/, bootstrap lazy, apply theme
+init.lua                 leaders, Copilot flag, load config/, bootstrap lazy, apply theme
 lua/config/              options · keymaps · autocmds · python (uv resolver + run/repl)
-                         cc (C/C++ toolchain: build · run · debug · filetypes)
-lua/cute/                colorscheme (init) · lualine theme · nyan component
+                         cc   (C/C++ toolchain: build · run · debug · filetypes)
+                         rust (Cargo / rustc: build · run · test · debug)
+                         local.lua — yours, git-ignored, loaded automatically if present
+lua/cute/                colorscheme (init) · lualine theme · nyan · cheatsheet · health
 lua/plugins/             one file per concern (lsp, completion, copilot, dap, …)
 colors/cute.lua          :colorscheme cute entrypoint
 ```
 
 ## Customizing
 
+- **Per-machine tweaks:** create `lua/config/local.lua` (git-ignored). It's loaded
+  automatically after the toolchain modules and before plugins, so it can flip
+  `vim.g.cute_copilot` and change `require("config.cc").settings` /
+  `require("config.rust").settings`.
 - **Theme:** edit the palette in `lua/cute/init.lua`. Prefer a maintained theme?
   Swap the `colorscheme` call in `init.lua` for catppuccin (latte) or rose-pine (dawn).
-- **Per-machine tweaks:** create `lua/config/local.lua` (git-ignored) and
-  `require("config.local")` from `init.lua`.
 - **More LSP servers:** add `vim.lsp.config(name, {...})` + `vim.lsp.enable(name)`
   in `lua/plugins/lsp.lua`.
 

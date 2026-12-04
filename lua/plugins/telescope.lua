@@ -1,5 +1,7 @@
--- Fuzzy finder. Needs ripgrep + fd on PATH (brew install ripgrep fd).
--- NOTE: telescope's current minimum is Neovim 0.11.7 — `brew upgrade neovim`.
+-- Fuzzy finder. Needs ripgrep (live grep) and fd (find files) on PATH; Debian/
+-- Ubuntu name fd's binary `fdfind`, which telescope also finds on its own.
+-- telescope-fzf-native compiles with `make` + a C compiler (build-essential /
+-- Xcode CLT). Telescope's current minimum is Neovim 0.11.7.
 return {
   "nvim-telescope/telescope.nvim",
   version = "*",

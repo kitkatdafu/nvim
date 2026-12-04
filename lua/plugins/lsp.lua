@@ -3,6 +3,8 @@
 --   • pyrefly  → type checking + hover            (Meta's Rust type checker)
 --   • ruff     → diagnostics + code actions + organize imports (Astral)
 --   formatting is owned by conform.nvim (see conform.lua); hover by pyrefly.
+--   • clangd        → C/C++   (argv from config/cc.lua)
+--   • rust-analyzer → Rust    (argv from config/rust.lua)
 --
 -- uv: both servers auto-detect the project's `.venv` at the uv project root.
 -- Launch nvim from inside the project (so `.venv` is found) and run
@@ -70,8 +72,11 @@ return {
     --     init_options are per-server, so C gets its own (its default, gnu17, is
     --     already fine). Mixed C/C++ trees run two clangd instances; anything
     --     with a compile_commands.json ignores fallbackFlags entirely.
-    if vim.fn.executable("clangd") == 1 then
-      local cc = require("config.cc")
+    --
+    --     cc.tool() rather than executable("clangd"): Debian/Ubuntu's LLVM
+    --     packages may only install a versioned `clangd-18`.
+    local cc = require("config.cc")
+    if cc.tool("clangd") then
       local shipped = vim.deepcopy(vim.lsp.config["clangd"])
 
       vim.lsp.config("clangd", {
@@ -87,6 +92,29 @@ return {
         })
       )
       vim.lsp.enable({ "clangd", "clangd_c" })
+    end
+
+    -- 3b'. rust-analyzer — Rust types, completion, navigation, and clippy on
+    --      save. Same rule as clangd: nvim-lspconfig's lsp/rust_analyzer.lua
+    --      carries a root_dir function (finds the *workspace* via cargo
+    --      metadata), a before_init and an on_attach (:LspCargoReload) — so only
+    --      cmd + settings are set here, never those. rust_analyzer_cmd() is nil
+    --      when the binary is just an uninstalled rustup proxy (`rustup
+    --      component add rust-analyzer` fixes that; see :checkhealth cute).
+    local rust = require("config.rust")
+    local ra_cmd = rust.rust_analyzer_cmd()
+    if ra_cmd then
+      vim.lsp.config("rust_analyzer", {
+        cmd = ra_cmd,
+        settings = {
+          ["rust-analyzer"] = {
+            check = { command = (rust.settings.clippy and rust.has_clippy()) and "clippy" or "check" },
+            cargo = { buildScripts = { enable = true } },
+            procMacro = { enable = true },
+          },
+        },
+      })
+      vim.lsp.enable("rust_analyzer")
     end
 
     -- 3c. cmake-language-server for CMakeLists.txt, if it's installed
@@ -111,9 +139,10 @@ return {
     end
 
     -- 4b. marksman — Markdown LSP: completion for links, headings, references and
-    --     wiki-links. Only if installed (`brew install marksman` or the release
-    --     binary). Completion rides blink.cmp (capabilities set above); hover /
-    --     goto are wired by the LspAttach maps below (K, gd) like any server.
+    --     wiki-links. Only if installed (`brew install marksman`, `snap install
+    --     marksman`, or the release binary into ~/.local/bin). Completion rides
+    --     blink.cmp (capabilities set above); hover / goto are wired by the
+    --     LspAttach maps below (K, gd) like any server.
     if vim.fn.executable("marksman") == 1 then
       vim.lsp.config("marksman", {
         cmd = { "marksman", "server" },
@@ -231,11 +260,14 @@ return {
           vim.keymap.set(mode, lhs, rhs, { buffer = buf, desc = desc })
         end
 
-        if client and vim.startswith(client.name, "clangd") then
-          -- Parameter names and deduced types are most of clangd's value in C++.
+        if client and (vim.startswith(client.name, "clangd") or client.name == "rust_analyzer") then
+          -- Parameter names and deduced types are most of the value of clangd
+          -- and rust-analyzer. <leader>ci toggles them per buffer.
           if client:supports_method("textDocument/inlayHint") then
             vim.lsp.inlay_hint.enable(true, { bufnr = buf })
           end
+        end
+        if client and vim.startswith(client.name, "clangd") then
           -- Jump between foo.cpp and foo.h (a clangd protocol extension;
           -- nvim-lspconfig wires the command, this binds it).
           map("n", "<leader>cS", "<cmd>LspClangdSwitchSourceHeader<cr>", "Switch source/header")

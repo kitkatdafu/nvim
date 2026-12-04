@@ -3,8 +3,9 @@
 -- debug this code" — what config/python.lua is for uv, this is for the C family.
 --
 -- Every C/C++ tool in the config resolves through here: clangd's argv
--- (lua/plugins/lsp.lua), clang-format's path (conform.lua), the lldb-dap
--- adapter (dap.lua), and the <leader>r build/run keymaps at the bottom.
+-- (lua/plugins/lsp.lua), clang-format's path (conform.lua), the debug adapters
+-- (dap.lua), and the <leader>r build/run keymaps at the bottom. The run window,
+-- quickfix reporting and debugger discovery are shared with config/rust.lua.
 --
 -- Two modes, chosen per buffer, no configuration:
 --   • project — the file sits under a CMakeLists.txt or a Makefile: build with
@@ -15,18 +16,23 @@
 --
 -- macOS: the Xcode Command Line Tools already ship clangd, clang-format AND
 -- lldb-dap, but only put some of them on $PATH — `xcrun -f <tool>` finds the
--- rest, so a stock Mac needs nothing installed. See M.tool().
+-- rest, so a stock Mac needs nothing installed.
+-- Linux: finds tools on $PATH, then Debian/Ubuntu's versioned LLVM binaries
+-- (clangd-18, clang-format-18, lldb-dap-18 / lldb-vscode, /usr/lib/llvm-N/bin),
+-- compiles with GCC when clang isn't installed, and debugs with GDB 14+'s
+-- built-in DAP (`gdb --interpreter=dap`). See M.tool() and M.debugger().
 -- ============================================================================
 local M = {}
 
 local uv = vim.uv or vim.loop
+local is_mac = vim.fn.has("mac") == 1
 
 -- ---------------------------------------------------------------------------
 -- Settings. Override from your own config *before* anything builds, e.g.
 --   require("config.cc").settings.std.cpp = "c++20"
 -- ---------------------------------------------------------------------------
 M.settings = {
-  std = { c = "c17", cpp = "c++23" }, -- Apple clang 21 accepts up to c++26 / c23
+  std = { c = "c17", cpp = "c++23" }, -- clang >= 17 and gcc >= 11 both accept c++23
   build_type = "Debug", -- "Debug" (-O0 -g) | "Release" (-O2 -DNDEBUG)
   sanitize = false, -- -fsanitize=address,undefined
   warnings = { "-Wall", "-Wextra", "-Wpedantic" },
@@ -44,9 +50,22 @@ local chosen_target = {}
 -- 1. Tool discovery
 -- ---------------------------------------------------------------------------
 local tool_cache = {}
+local clang_cache = {}
 
---- Absolute path to a toolchain binary, or nil. Falls back to `xcrun -f` so the
---- Command Line Tools' clang-format / lldb-dap are found without $PATH surgery.
+local LLVM_TOOLS = {
+  clang = true,
+  ["clang++"] = true,
+  clangd = true,
+  ["clang-format"] = true,
+  ["lldb-dap"] = true,
+  ["lldb-vscode"] = true,
+}
+
+--- Absolute path to a toolchain binary, or nil.
+--- Resolution order:
+---   1. $PATH (exepath)
+---   2. macOS: `xcrun -f <name>` (Xcode CLT off-PATH tools)
+---   3. Linux: versioned LLVM binaries (`<name>-22`..`<name>-14` or `/usr/lib/llvm-*/bin/<name>`)
 ---@param name string
 ---@return string|nil
 function M.tool(name)
@@ -55,10 +74,24 @@ function M.tool(name)
     return hit or nil
   end
   local path = vim.fn.exepath(name)
-  if path == "" and vim.fn.executable("xcrun") == 1 then
+  if path == "" and is_mac and vim.fn.executable("xcrun") == 1 then
     local res = vim.system({ "xcrun", "-f", name }, { text = true }):wait()
     if res.code == 0 then
       path = vim.trim(res.stdout or "")
+    end
+  end
+  if path == "" and not is_mac and LLVM_TOOLS[name] then
+    for ver = 22, 14, -1 do
+      local candidate = vim.fn.exepath(name .. "-" .. ver)
+      if candidate ~= "" then
+        path = candidate
+        break
+      end
+      local llvm_bin = ("/usr/lib/llvm-%d/bin/%s"):format(ver, name)
+      if vim.fn.executable(llvm_bin) == 1 then
+        path = llvm_bin
+        break
+      end
     end
   end
   if path ~= "" and vim.fn.executable(path) == 1 then
@@ -69,11 +102,63 @@ function M.tool(name)
   return tool_cache[name] or nil
 end
 
+--- Preferred C or C++ compiler: clang/clang++, then gcc/g++, then cc/c++.
+---@param is_c boolean
+---@return string|nil
+function M.compiler(is_c)
+  local candidates = is_c and { "clang", "gcc", "cc" } or { "clang++", "g++", "c++" }
+  for _, name in ipairs(candidates) do
+    local p = M.tool(name)
+    if p then
+      return p
+    end
+  end
+  return nil
+end
+
+--- True if `cc` is Clang (as opposed to GCC). Controls diagnostic flags.
+---@param cc string
+---@return boolean
+local function is_clang(cc)
+  if clang_cache[cc] ~= nil then
+    return clang_cache[cc]
+  end
+  local base = vim.fs.basename(cc):lower()
+  if base:find("clang", 1, true) then
+    clang_cache[cc] = true
+    return true
+  end
+  if base:find("gcc", 1, true) or base:find("g++", 1, true) then
+    clang_cache[cc] = false
+    return false
+  end
+  local ok, res = pcall(function()
+    return vim.system({ cc, "--version" }, { text = true }):wait()
+  end)
+  local out = ok and res and ((res.stdout or "") .. (res.stderr or "")) or ""
+  clang_cache[cc] = out:lower():find("clang", 1, true) ~= nil
+  return clang_cache[cc]
+end
+
+-- Compilers clangd may *execute* (with -E -v) to learn their system include
+-- paths. Only consulted for drivers named in a compile_commands.json.
+local QUERY_DRIVERS = {
+  "/usr/bin/*gcc*",
+  "/usr/bin/*g++*",
+  "/usr/bin/cc",
+  "/usr/bin/c++",
+  "/usr/bin/clang*",
+  "/usr/lib/llvm-*/bin/clang*",
+  "/usr/local/bin/*gcc*",
+  "/usr/local/bin/*g++*",
+  "/usr/local/bin/clang*",
+}
+
 --- argv for clangd — flags chosen so a bare file and a full CMake project both
 --- behave. Consumed by lua/plugins/lsp.lua.
 ---@return string[]
 function M.clangd_cmd()
-  return {
+  local argv = {
     M.tool("clangd") or "clangd",
     "--background-index", -- index the project on idle, persist to disk
     "--clang-tidy", -- lint in-process (no clang-tidy binary needed)
@@ -86,18 +171,84 @@ function M.clangd_cmd()
     "--pch-storage=memory",
     "-j=" .. M.settings.jobs,
   }
+  -- Linux: a CMake build usually compiles with /usr/bin/c++ (= g++). Without
+  -- --query-driver clangd guesses the GCC install on its own, and on Ubuntu it
+  -- tends to pick the *newest* /usr/lib/gcc/<triple>/N even when that version's
+  -- libstdc++ headers aren't installed — "'iostream' file not found". Asking the
+  -- real driver fixes that. (macOS needs none of it: Apple clangd knows the SDK.)
+  if not is_mac then
+    argv[#argv + 1] = "--query-driver=" .. table.concat(QUERY_DRIVERS, ",")
+  end
+  return argv
 end
 
---- Resolved clang-format path (CLT ships it off-PATH). Consumed by conform.lua.
+--- Resolved clang-format path (CLT off-PATH on macOS, or versioned on Ubuntu).
 ---@return string|nil
 function M.clang_format()
   return M.tool("clang-format")
 end
 
---- Resolved lldb-dap path (CLT ships it off-PATH). Consumed by dap.lua.
+--- Resolved lldb-dap path (also falls back to lldb-vscode on older LLVM).
 ---@return string|nil
 function M.lldb_dap()
-  return M.tool("lldb-dap")
+  return M.tool("lldb-dap") or M.tool("lldb-vscode")
+end
+
+--- Resolved codelldb path, if installed on $PATH.
+---@return string|nil
+function M.codelldb()
+  return M.tool("codelldb")
+end
+
+local gdb_dap_cache = nil
+
+--- Resolved gdb path when GDB >= 14 (native `--interpreter=dap` support).
+---@return string|nil
+function M.gdb_dap()
+  if gdb_dap_cache ~= nil then
+    return gdb_dap_cache or nil
+  end
+  local gdb = M.tool("gdb")
+  if gdb then
+    local ok, res = pcall(function()
+      return vim.system({ gdb, "--version" }, { text = true }):wait()
+    end)
+    local first = ok and res and res.code == 0 and (res.stdout or ""):match("[^\n]+") or ""
+    -- Matches e.g. "GNU gdb (Ubuntu 15.1-1ubuntu1~24.04.1) 15.1" or "GNU gdb 14.2"
+    local major = tonumber(first:match("%)%s*(%d+)%.%d+") or first:match("%s(%d+)%.%d+"))
+    if major and major >= 14 then
+      gdb_dap_cache = gdb
+      return gdb
+    end
+  end
+  gdb_dap_cache = false
+  return nil
+end
+
+--- Best available native DAP debugger. The `type` doubles as the nvim-dap
+--- adapter name registered in lua/plugins/dap.lua.
+--- Default priority (C/C++): lldb-dap → codelldb → gdb (>= 14). Rust passes its
+--- own order (codelldb first: it understands Rust types natively).
+---@param prefer? string[]  e.g. { "codelldb", "lldb", "gdb" }
+---@return { type: "lldb"|"codelldb"|"gdb", command: string }|nil
+function M.debugger(prefer)
+  local resolve = { lldb = M.lldb_dap, codelldb = M.codelldb, gdb = M.gdb_dap }
+  for _, kind in ipairs(prefer or { "lldb", "codelldb", "gdb" }) do
+    local command = resolve[kind] and resolve[kind]()
+    if command then
+      return { type = kind, command = command }
+    end
+  end
+  return nil
+end
+
+--- What to install when no debugger was found, per OS.
+---@return string
+function M.debugger_hint()
+  if is_mac then
+    return "lldb-dap not found — run `xcode-select --install` (see :checkhealth cute)"
+  end
+  return "No debugger found — install gdb >= 14 (or lldb / codelldb); see :checkhealth cute"
 end
 
 -- ---------------------------------------------------------------------------
@@ -213,11 +364,17 @@ M.errorformat = table.concat({
   "%-G%*[ 0-9]|%.%#",
   "%-G%*[0-9] warning%.%#",
   "%-G%*[0-9] error%.%#",
-  -- include + instantiation breadcrumbs (clang's form carries no column)
+  -- include + instantiation + GCC function context breadcrumbs
   "%-GIn file included from %f:%l:%c:",
   "%-GIn file included from %f:%l:",
   "%-G%*[ ]from %f:%l:%c:",
   "%-G%*[ ]from %f:%l:",
+  "%-G%.%#: In function %.%#:",
+  "%-G%.%#: In member function %.%#:",
+  "%-G%.%#: In constructor %.%#:",
+  "%-G%.%#: In destructor %.%#:",
+  "%-G%.%#: At global scope:",
+  "%-Gcompilation terminated.",
   -- build-tool chatter. The ": " is load-bearing: a bare "%-Gmake%.%#" would
   -- silently swallow real diagnostics from a file named make_helpers.cpp.
   "%-G[%*[ 0-9]%%] %.%#",
@@ -240,17 +397,32 @@ M.errorformat = table.concat({
   "%Efatal error: %m",
   "%Eclang%.%#: error: %m",
   "%Wclang%.%#: warning: %m",
-  -- ld's undefined-symbol block: worth showing, but genuinely not jumpable —
-  -- it names an object file (`_main in foo.o`), never a source line.
+  "%Egcc%.%#: error: %m",
+  "%Wgcc%.%#: warning: %m",
+  "%Eg++%.%#: error: %m",
+  "%Wg++%.%#: warning: %m",
+  "%Ecollect2: error: %m",
+  -- ld's undefined-symbol block. macOS ld64 names an object file
+  -- (`_main in foo.o`), never a source line, so that one isn't jumpable.
   "%-GUndefined symbols for architecture%.%#",
   '%E  "%m"\\, referenced from:',
   "%C%*[ ]%m",
-  "%Eld: error: %m",
-  "%Wld: warning: %m",
-  "%Eld: %m",
+  -- GNU ld / lld (Linux): `/usr/bin/ld: foo.o: in function `main':` is a
+  -- breadcrumb; the next line, `foo.cpp:(.text+0x9): undefined reference to
+  -- `f()'`, names the source file (no line), so it at least opens the file.
+  -- `%\S%#` is "any non-blank prefix" — it matches `ld:`, `/usr/bin/ld:` and
+  -- `ld.lld:` alike. (Careful: `%*/…` is NOT valid here — E375 aborts setqflist.)
+  "%-G%\\S%#ld: %\\S%#: in function %.%#",
+  "%E%f:(%.%#): %m",
+  "%W%\\S%#ld: warning: %m",
+  "%E%\\S%#ld: error: %m",
+  "%E%\\S%#ld: %m",
 }, ",")
 
-local QF_PREFIX = "cc: "
+-- Every build list's title starts with this, so close_quickfix() only ever
+-- closes a list *we* made (C/C++ and Rust builds share it).
+local QF_PREFIX = "build: "
+M.QF_PREFIX = QF_PREFIX
 
 --- A hand-written Makefile usually compiles with paths relative to the project
 --- root, and quickfix resolves those against *Neovim's* cwd. Re-anchor entries
@@ -323,6 +495,8 @@ end
 local function echo(msg, hl)
   vim.api.nvim_echo({ { msg, hl or "MoreMsg" } }, false, {})
 end
+M.echo = echo
+M.failed = failed
 
 --- Open the quickfix list at the first error.
 function M.quickfix()
@@ -339,15 +513,16 @@ local function close_quickfix()
   end
 end
 
---- Shared tail of every build: parse the output into the quickfix list, report,
---- and continue with `done` only when the build actually succeeded.
----@param res table  the vim.system() result
+--- Report a finished build whose diagnostics are already in the quickfix list,
+--- and continue with `done` only when it actually succeeded. Shared with
+--- config/rust.lua, which fills the list from cargo's JSON instead of 'efm'.
+---@param is_failed boolean
+---@param errors integer
+---@param warnings integer
 ---@param title string
 ---@param done? fun()
----@param root? string  directory to re-anchor relative diagnostic paths against
-local function finish_build(res, title, done, root)
-  local errors, warnings = to_quickfix(split_output(res), title, root)
-  if failed(res) then
+function M.report_build(is_failed, errors, warnings, title, done)
+  if is_failed then
     vim.notify(("%s failed — %d error(s)"):format(title, math.max(errors, 1)), vim.log.levels.ERROR)
     M.quickfix()
     return
@@ -361,6 +536,17 @@ local function finish_build(res, title, done, root)
   if done then
     done()
   end
+end
+
+--- Shared tail of every build: parse the output into the quickfix list, report,
+--- and continue with `done` only when the build actually succeeded.
+---@param res table  the vim.system() result
+---@param title string
+---@param done? fun()
+---@param root? string  directory to re-anchor relative diagnostic paths against
+local function finish_build(res, title, done, root)
+  local errors, warnings = to_quickfix(split_output(res), title, root)
+  M.report_build(failed(res), errors, warnings, title, done)
 end
 
 -- ---------------------------------------------------------------------------
@@ -479,6 +665,8 @@ local function launch_cmd(bin, args, stdin)
   end
   return { "/bin/sh", "-c", script .. "; exit $?" }
 end
+M.terminal = terminal
+M.launch_cmd = launch_cmd
 
 --- Re-run the last command (same argv, same cwd).
 function M.rerun()
@@ -507,7 +695,7 @@ end
 --- Compiler argv for one translation unit straight to an executable.
 local function compile_argv(file, ft, out)
   local is_c = ft == "c"
-  local cc = M.tool(is_c and "clang" or "clang++") or (is_c and "cc" or "c++")
+  local cc = M.compiler(is_c) or (is_c and "cc" or "c++")
   local argv = { cc, "-std=" .. (is_c and M.settings.std.c or M.settings.std.cpp) }
   vim.list_extend(argv, M.settings.warnings)
   if M.settings.build_type == "Release" then
@@ -525,10 +713,15 @@ local function compile_argv(file, ft, out)
       "-g",
     })
   end
-  -- Both are load-bearing for the quickfix list: an ANSI escape would be
-  -- captured *into* the filename, and relative paths resolve against Neovim's
-  -- cwd rather than the compiler's.
-  vim.list_extend(argv, { "-fno-color-diagnostics", "-fdiagnostics-absolute-paths" })
+  -- Disable ANSI color so escape sequences never land inside `%f`. Clang also
+  -- supports -fdiagnostics-absolute-paths; GCC rejects both clang-only flags
+  -- and uses -fdiagnostics-color=never instead (anchor_quickfix handles any
+  -- relative #include paths).
+  if is_clang(cc) then
+    vim.list_extend(argv, { "-fno-color-diagnostics", "-fdiagnostics-absolute-paths" })
+  else
+    argv[#argv + 1] = "-fdiagnostics-color=never"
+  end
   vim.list_extend(argv, { file, "-o", out })
   return argv
 end
@@ -562,7 +755,11 @@ function M.compile_single(done)
   end
   local HEADER = { h = true, hpp = true, hh = true, hxx = true, ipp = true, tpp = true, inl = true }
   if HEADER[vim.fn.fnamemodify(file, ":e")] then
-    vim.notify("Headers aren't compiled on their own — switch to the source (⌥o)", vim.log.levels.WARN)
+    vim.notify("Headers aren't compiled on their own — switch to the source (<leader>cS)", vim.log.levels.WARN)
+    return
+  end
+  if not M.compiler(ft == "c") then
+    vim.notify("No C/C++ compiler found — see :checkhealth cute", vim.log.levels.ERROR)
     return
   end
   if vim.bo[buf].modified then
@@ -574,12 +771,13 @@ function M.compile_single(done)
   local out = cache_bin(file, true)
   local argv = compile_argv(file, ft, out)
   local name = vim.fs.basename(file)
+  local dir = vim.fs.dirname(file)
   echo("  compiling " .. name .. " …")
-  vim.system(argv, { text = true, cwd = vim.fs.dirname(file) }, function(res)
+  vim.system(argv, { text = true, cwd = dir }, function(res)
     vim.schedule(function()
       finish_build(res, name, function()
         done(out)
-      end)
+      end, dir)
     end)
   end)
 end
@@ -595,6 +793,7 @@ local function default_stdin(file)
   end
   return nil
 end
+M.default_stdin = default_stdin
 
 --- Compile + run the current file on its own.
 ---@param opts? { args?: string, stdin?: string }
@@ -737,6 +936,10 @@ end
 --- Configure (or re-configure) the CMake project. `done` runs on success.
 ---@param done? fun()
 function M.configure(done)
+  if vim.fn.executable("cmake") ~= 1 then
+    vim.notify("cmake not found on $PATH (install cmake)", vim.log.levels.ERROR)
+    return
+  end
   local root, build = M.root(), M.build_dir()
   if not uv.fs_stat(root .. "/CMakeLists.txt") then
     vim.notify("No CMakeLists.txt above " .. vim.fs.basename(bufpath()), vim.log.levels.WARN)
@@ -936,6 +1139,10 @@ end
 
 ---@param done? fun()
 function M.build_make(done)
+  if vim.fn.executable("make") ~= 1 then
+    vim.notify("make not found on $PATH (install build-essential / make)", vim.log.levels.ERROR)
+    return
+  end
   local root = M.root()
   local target = chosen_target[root]
   local argv = { "make", "-C", root, "-j", tostring(M.settings.jobs) }
@@ -1068,8 +1275,45 @@ function M.run_with_stdin()
   end)
 end
 
---- Build with debug info, then hand the binary to nvim-dap / lldb-dap.
+--- Build a DAP launch config for whichever native debugger is installed.
+---@param program string
+---@param cwd string
+---@param args? string[]
+---@param prefer? string[]  debugger priority, see M.debugger()
+---@return table|nil
+function M.dap_launch_config(program, cwd, args, prefer)
+  local dbg = M.debugger(prefer)
+  if not dbg then
+    return nil
+  end
+  local cfg = {
+    name = ("Launch %s (%s)"):format(vim.fs.basename(program), dbg.type),
+    type = dbg.type,
+    request = "launch",
+    program = program,
+    cwd = cwd,
+    args = args or {},
+  }
+  if dbg.type == "gdb" then
+    cfg.stopAtBeginningOfMainSubprogram = false
+  else
+    cfg.stopOnEntry = false
+    if dbg.type == "lldb" then
+      -- Never true: on macOS the runInTerminal launcher is the Apple-signed
+      -- lldb-dap itself, which the adapter is not allowed to attach to. Output
+      -- still reaches the dap REPL (<leader>dr); there is no interactive stdin.
+      cfg.runInTerminal = false
+    end
+  end
+  return cfg
+end
+
+--- Build with debug info, then hand the binary to nvim-dap (lldb-dap / codelldb / gdb).
 function M.debug()
+  if not M.debugger() then
+    vim.notify(M.debugger_hint(), vim.log.levels.ERROR)
+    return
+  end
   -- A Release build has no symbols to step through, so switch (and say so).
   if M.settings.build_type ~= "Debug" then
     M.settings.build_type = "Debug"
@@ -1081,15 +1325,10 @@ function M.debug()
       vim.notify("nvim-dap is not loaded", vim.log.levels.ERROR)
       return
     end
-    dap.run({
-      name = "Launch " .. vim.fs.basename(program),
-      type = "lldb",
-      request = "launch",
-      program = program,
-      cwd = cwd,
-      stopOnEntry = false,
-      args = {},
-    })
+    local cfg = M.dap_launch_config(program, cwd)
+    if cfg then
+      dap.run(cfg)
+    end
   end
   if M.kind() == "cmake" then
     M.build_cmake(function()
@@ -1122,6 +1361,10 @@ end
 --- ctest for CMake projects (`filter` is a -R regex).
 ---@param filter? string
 function M.test(filter)
+  if vim.fn.executable("ctest") ~= 1 then
+    vim.notify("ctest not found on $PATH (it ships with cmake)", vim.log.levels.ERROR)
+    return
+  end
   local build = M.build_dir()
   if not is_configured(build) then
     vim.notify("No configured CMake build dir — <leader>rg first", vim.log.levels.WARN)
@@ -1239,11 +1482,12 @@ function M.info()
   local lines = {
     "mode        " .. kind,
     "root        " .. M.root(),
-    "compiler    " .. (M.tool(ft == "c" and "clang" or "clang++") or "not found"),
+    "compiler    " .. (M.compiler(ft == "c") or "not found"),
     "standard    -std=" .. (ft == "c" and M.settings.std.c or M.settings.std.cpp),
     "build type  " .. M.settings.build_type,
     "sanitizers  " .. (M.settings.sanitize and "address,undefined" or "off"),
     "warnings    " .. table.concat(M.settings.warnings, " "),
+    "debugger    " .. ((M.debugger() or {}).command or "not found"),
   }
   if kind == "cmake" then
     lines[#lines + 1] = "build dir   " .. M.build_dir()
@@ -1572,8 +1816,8 @@ vim.api.nvim_create_autocmd("FileType", {
     -- test — ctest (neotest has no C/C++ adapter here)
     map("<leader>tt", function() M.test() end, "ctest (all)")
     map("<leader>tf", M.test_pick, "ctest — pick a test")
-    -- debug — build with -g, then lldb-dap
-    map("<leader>dR", M.debug, "Build & debug (lldb)")
+    -- debug — build with -g, then lldb-dap / codelldb / gdb (M.debugger())
+    map("<leader>dR", M.debug, "Build & debug")
   end,
 })
 
@@ -1587,7 +1831,7 @@ end, { nargs = "*", desc = "Build & run (C/C++)" })
 command("CcBuild", function()
   M.build()
 end, { desc = "Build (C/C++)" })
-command("CcDebug", M.debug, { desc = "Build & debug with lldb (C/C++)" })
+command("CcDebug", M.debug, { desc = "Build & debug (C/C++)" })
 command("CcTest", function(a)
   M.test(a.args)
 end, { nargs = "?", desc = "ctest [-R regex]" })

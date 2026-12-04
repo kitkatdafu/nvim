@@ -39,7 +39,7 @@ local sections = {
   } },
   { "▸ Code / LSP — <leader>c", {
     { "gd / gD / gy", "Definition / decl / type" },
-    { "K", "Hover (pyrefly)" },
+    { "K", "Hover (LSP)" },
     { "ch / cH", "Hover popup / auto-hover (3s)" },
     { "grn / grr / gra", "Rename / refs / action" },
     { "cr / ca", "Rename / code action" },
@@ -66,8 +66,19 @@ local sections = {
     { "rq / rc", "Errors (quickfix) / clean" },
     { "rn / rP", "Write .clangd / CMakeLists" },
     { "tt / tf", "ctest all / pick" },
-    { "dR", "Build & debug (lldb)" },
-    { "cS  ⌥o", "Switch source ↔ header" },
+    { "dR", "Build & debug" },
+    { "cS / <M-o>", "Switch source ↔ header" },
+  } },
+  { "▸ Rust · cargo — <leader>r", {
+    { "rr / rs", "Build & run / rustc this file" },
+    { "rb / rl", "cargo build / re-run last" },
+    { "rk / rx", "cargo check / clippy" },
+    { "rR / ri", "Run with args / stdin file" },
+    { "rp / ro", "Pick binary / dev↔release" },
+    { "rq / rc", "Errors (quickfix) / clean" },
+    { "rf", "Show toolchain" },
+    { "tt / tf / tA", "Test nearest / pick / all" },
+    { "dR / dn", "Debug binary / nearest test" },
   } },
   { "▸ Test — <leader>t", {
     { "tt / tf / tA", "Nearest / file / all" },
@@ -84,13 +95,6 @@ local sections = {
     { "dt", "Terminate" },
     { "dn / df", "Debug test method / class" },
   } },
-  { "▸ AI · Copilot — <leader>a", {
-    { "aa", "Toggle chat" },
-    { "am", "Pick model" },
-    { "ap / aq", "Prompts / quick chat" },
-    { "ax", "Reset chat" },
-    { "(v) ae af at ar", "Explain fix tests review" },
-  } },
   { "▸ Git hunks — <leader>h", {
     { "[c / ]c", "Prev / next hunk" },
     { "hs / hr", "Stage / reset hunk" },
@@ -104,20 +108,9 @@ local sections = {
     { "xt", "Todos (Trouble)" },
     { "[t / ]t", "Prev / next todo" },
   } },
-  { "▸ Jupyter · molten (\\)", {
-    { "\\mi / \\md", "Init / deinit kernel" },
-    { "\\e", "Eval operator (\\eip)" },
-    { "\\rl", "Eval line" },
-    { "(v) \\r", "Eval selection" },
-    { "\\rr / \\ri", "Re-eval / interrupt" },
-    { "\\oh / \\os", "Hide / enter output" },
-    { "\\oi", "Image popup" },
-    { "[x / ]x", "Prev / next cell" },
-  } },
   { "▸ Markdown — <leader>m", {
     { "mr", "Toggle live render" },
     { "mt / mT", "Table mode / tableize" },
-    { "$x$ / $$x$$", "Inline / block math" },
     { "K / gd", "Hover / goto (marksman)" },
   } },
   { "▸ Completion (blink)", {
@@ -128,6 +121,17 @@ local sections = {
     { "<C-k>", "Toggle signature" },
   } },
 }
+
+-- GitHub Copilot is opt-in (vim.g.cute_copilot), so are its keys.
+if vim.g.cute_copilot == true then
+  table.insert(sections, #sections - 1, { "▸ AI · Copilot — <leader>a", {
+    { "aa", "Toggle chat" },
+    { "am", "Pick model" },
+    { "ap / aq", "Prompts / quick chat" },
+    { "ax", "Reset chat" },
+    { "(v) ae af at ar", "Explain fix tests review" },
+  } })
+end
 
 local KEY_W = 17 -- key column width (display cells)
 local GAP = 4 -- gap between the two columns

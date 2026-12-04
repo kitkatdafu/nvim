@@ -1,13 +1,28 @@
 -- ============================================================================
--- GitHub Copilot — authenticate with `:Copilot auth` (browser, no API key).
+-- GitHub Copilot — DISABLED BY DEFAULT. Opt in per machine, in the git-ignored
+-- lua/config/local.lua:      vim.g.cute_copilot = true
+-- (or for one session:       NVIM_COPILOT=1 nvim)
+-- then restart, `:Lazy install`, and `:Copilot auth` (browser, no API key).
+-- Needs Node.js >= 22 on $PATH (see :checkhealth cute).
+--
 --   • copilot.lua  → the Copilot engine. Inline ghost-text + panel are OFF;
 --     completions surface in the blink.cmp menu via blink-copilot instead.
 --   • CopilotChat  → chat buffer + visual-selection actions; `:CopilotChatModels`
 --     picks any model on your Copilot plan (GPT, Claude, Gemini, …).
+--
+-- `cond` (not `enabled`): while off, lazy neither loads nor installs these and
+-- registers none of their keys, but keeps their lazy-lock.json pins and never
+-- uninstalls a copy that is already there — so flipping the flag on one machine
+-- doesn't churn the lockfile for the others.
 -- ============================================================================
+local function enabled()
+  return vim.g.cute_copilot == true
+end
+
 return {
   {
     "zbirenbaum/copilot.lua",
+    cond = enabled,
     cmd = "Copilot",
     event = "InsertEnter",
     opts = {
@@ -25,8 +40,12 @@ return {
     },
   },
 
+  -- Copilot as a blink.cmp source (wired up in completion.lua when enabled).
+  { "fang2hou/blink-copilot", cond = enabled, lazy = true },
+
   {
     "CopilotC-Nvim/CopilotChat.nvim",
+    cond = enabled,
     cmd = { "CopilotChat", "CopilotChatToggle", "CopilotChatModels", "CopilotChatPrompts" },
     dependencies = {
       "zbirenbaum/copilot.lua",

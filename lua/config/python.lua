@@ -1,8 +1,8 @@
 -- ============================================================================
 -- uv integration. Single source of truth for "which Python interpreter".
--- Every Python tool in this config (pyrefly, ruff, dap-python, neotest, molten
--- kernels) resolves the interpreter through `venv_python()` so they all target
--- the SAME uv-managed environment without manual `source .venv/bin/activate`.
+-- Every Python tool in this config (pyrefly, ruff, dap-python, neotest) resolves
+-- the interpreter through `venv_python()` so they all target the SAME
+-- uv-managed environment without manual `source .venv/bin/activate`.
 --
 -- Resolution order:
 --   1. $VIRTUAL_ENV         (an already-activated venv wins)

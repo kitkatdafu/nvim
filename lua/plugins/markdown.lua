@@ -1,13 +1,12 @@
--- Advanced Markdown editing.
+-- Basic Markdown — pure Lua/Vimscript, no system packages, any terminal.
 --   • render-markdown.nvim — in-buffer rendering of headings, lists, code blocks,
---     tables, callouts. LaTeX math ($…$ / $$…$$) is rendered as typeset IMAGES by
---     snacks.image (see lua/plugins/snacks.lua), so render-markdown's own text math
---     is disabled below. For a no-graphics text fallback, re-enable it (+ disable
---     snacks math) — it uses `utftex` (2D) then `latex2text` on PATH.
+--     tables, callouts and checkboxes (treesitter `markdown` + `markdown_inline`,
+--     both bundled with Neovim). LaTeX math is left as plain `$…$` source on
+--     purpose: rendering it needs LaTeX + ImageMagick + a graphics terminal.
 --   • vim-table-mode — auto-create / auto-align GitHub-flavored tables: toggle it,
 --     then typing `|` builds and realigns the table as you go.
--- Markdown LSP completion (links, headings, refs) comes from `marksman`
--- (see lua/plugins/lsp.lua); snippets come from friendly-snippets via blink.
+-- Optional: `marksman` LSP for link / heading / reference completion (see
+-- lua/plugins/lsp.lua); snippets come from friendly-snippets via blink.
 return {
   {
     "MeanderingProgrammer/render-markdown.nvim",
@@ -21,17 +20,8 @@ return {
     opts = {
       -- Complete callouts/checkboxes via blink, and link/heading refs via LSP.
       completions = { blink = { enabled = true }, lsp = { enabled = true } },
-      -- LaTeX math ($…$ / $$…$$) is rendered as real typeset IMAGES by snacks.image
-      -- (lua/plugins/snacks.lua), so render-markdown's own text math is turned OFF
-      -- here — otherwise both libraries conceal + draw the same nodes (double render).
-      -- To fall back to inline UNICODE TEXT math (works in any terminal, no images):
-      -- set `enabled = true` below and disable snacks' math (`image.math.enabled =
-      -- false`). The text path tries converters in order: `utftex` (true 2D layout —
-      -- fraction bars, matrices; `brew install utftex`) then `latex2text` (pylatexenc).
-      latex = {
-        enabled = false,
-        converter = { "utftex", "latex2text" },
-      },
+      -- Math stays raw source: no external converter is required (or probed).
+      latex = { enabled = false },
     },
     keys = {
       { "<leader>mr", "<cmd>RenderMarkdown toggle<cr>", ft = "markdown", desc = "Toggle live render" },
