@@ -607,6 +607,8 @@ local function terminal(cmd, opts)
     env = opts.env,
     on_exit = function(_, code)
       local ms = math.floor((uv.hrtime() - started) / 1e6)
+      -- read by su99est (next-action hints): "the last run failed" is state
+      M.last_run = { title = title, code = code, ms = ms, at = os.time() }
       if vim.api.nvim_win_is_valid(win) then
         local mark = code == 0 and "  " or "  "
         vim.wo[win].winbar = ("%s%s · exit %d · %dms"):format(mark, title, code, ms)

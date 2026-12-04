@@ -13,6 +13,7 @@ and **Rust** toolchains — wrapped in a **cute pink light theme** with a
 - 🎨 **Format on save** — ruff, clang-format, rustfmt via [conform.nvim](https://github.com/stevearc/conform.nvim)
 - ⚡ **Completion** — [blink.cmp](https://github.com/saghen/blink.cmp)
 - 📝 **Markdown** — [render-markdown](https://github.com/MeanderingProgrammer/render-markdown.nvim) in-buffer rendering, [vim-table-mode](https://github.com/dhruvasagar/vim-table-mode) auto-tables, optional [marksman](https://github.com/artempyanykh/marksman) LSP
+- 🔮 **su99est** — a corner float that predicts your next action and shows its keys, from the editor state + your own usage history, re-ranked by a fast LLM on [OpenRouter](https://openrouter.ai) when `OPENROUTER_API_KEY` is set
 - 🤖 **AI (opt-in, off by default)** — [copilot.lua](https://github.com/zbirenbaum/copilot.lua) + [CopilotChat](https://github.com/CopilotC-Nvim/CopilotChat.nvim)
 - 🪟 **Windows · tabs · terminal** — quick splits (`<leader>w`), tabs (`<leader><Tab>`), and a toggleable bottom-split terminal on `~`
 - 🌳 Treesitter, Telescope, oil, gitsigns, which-key, trouble, todo-comments, mini.\*
@@ -468,6 +469,57 @@ rust.settings.edition = "2021"  -- single-file rustc edition (default: newest yo
 rust.settings.clippy = false    -- rust-analyzer checks with `cargo check` instead
 ```
 
+## su99est — next-action hints
+
+A small float in the lower-right corner shows the 3 things you'll most likely do
+next, with their keys — e.g. on a Rust error: `␣cE  Explain diagnostic`,
+`␣ca  Code action`; inside a test: `␣tt  cargo test (nearest)`; after a save:
+`␣rr  Build & run`. `<leader>.` does the top one, `<leader>n` toggles the float.
+It steps aside for other floats, moves up when it would cover the cursor, and
+hides while you type.
+
+Three layers, each refining the last:
+
+1. **Rules** (instant, local) read the editor state: diagnostics under the
+   cursor, a build-error quickfix list, a failed run, the test you're in, the git
+   hunk you're on, a live debug session, a Rust macro call, a Cargo.toml
+   dependency line, a selection, an empty buffer…
+2. **Your history** (local, on by default). Every mapped key you press (and short
+   `:commands`) is logged with the *situation* it was pressed in, never with code
+   or file names, to `~/.local/state/nvim/su99est/`. That gives "what you do
+   after X", "what you do in Rust files" and "what you do when there's an error
+   here", and even surfaces habits no rule knows about. `:Su99est reset` wipes it.
+3. **An LLM** (OpenRouter, only with a key) re-ranks once the state has been still
+   for half a second. It gets the state, your history summary, the local guess
+   and the keys mapped *in this buffer*, and can only pick from those. Its picks
+   are marked `✦`. The default model is `anthropic/claude-haiku-5.5` (fast,
+   ~$0.0002 a request) with low reasoning effort and latency-first routing. Answers
+   are cached per situation, there's one request in flight at most, ≥1.5s between
+   requests, a 400/hour cap, and a 6s timeout.
+
+```sh
+export OPENROUTER_API_KEY=sk-or-…      # https://openrouter.ai/keys — fish: set -gx OPENROUTER_API_KEY sk-or-…
+```
+
+With the key set, each request also sends the **7 lines around the cursor**, the
+project-relative path and the diagnostics on the line. Turn the code off with
+`llm.send_code = false`. Without a key, nothing leaves the machine.
+
+`:Su99est why` shows the scoring, `:Su99est status` the model, the last latency
+and error, and the history size, and `:checkhealth su99est` checks the setup.
+Settings, in `lua/config/local.lua`:
+
+```lua
+vim.g.su99est = {
+  history = true,                                     -- record usage (default)
+  llm = {
+    model = "anthropic/claude-haiku-5.5",             -- any OpenRouter model slug
+    send_code = true, context_lines = 3,
+    idle = 500, min_interval = 1500, max_per_hour = 400,
+  },
+}
+```
+
 ## Markdown
 
 Open any `.md` and it renders in-buffer — headings, lists, code blocks, tables,
@@ -502,6 +554,7 @@ hints every prefix; `<F1>` opens a cheatsheet.
 | `<leader><Tab>` | **tabs** | `n` new · `c` close · `]`/`[` next/prev · `o` only |
 | `<leader>m` | **markdown** | `mr` render · `mt` table-mode · `mT` tableize |
 | `<leader>a` | **AI** | only when [Copilot is enabled](#github-copilot-opt-in) |
+| `<leader>n` `<leader>.` | **su99est** | toggle next-action hints · do the top one ([more](#su99est--next-action-hints)) |
 | `~` | **terminal** | toggle a bottom-split shell — persists, respawns after `exit` |
 | `gd` `K` `grn` `gra` | **LSP** | definition · hover · rename · code action (0.11 defaults) |
 | `-` | oil | edit the filesystem as a buffer |

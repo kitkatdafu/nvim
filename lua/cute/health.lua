@@ -381,6 +381,7 @@ function M.check()
   check_cc()
   check_rust()
   check_extras()
+  require("su99est.health").check()
 end
 
 return M

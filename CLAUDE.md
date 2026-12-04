@@ -38,6 +38,10 @@ lua/cute/lualine.lua        lualine theme table (reads cute.palette)
 lua/cute/nyan.lua           width-capped animated nyan statusline component
 lua/cute/cheatsheet.lua     <F1> floating keymap cheatsheet
 lua/cute/health.lua         :checkhealth cute — every prerequisite + per-OS install command
+lua/su99est/                next-action hints (local plugin, virtual lazy spec in
+                            plugins/su99est.lua): state.lua (snapshot + tags +
+                            key catalogue), rules.lua, history.lua (usage log +
+                            habits), llm.lua (OpenRouter), ui.lua, health.lua
 colors/cute.lua             `:colorscheme cute` → require("cute").load()
 lua/plugins/*.lua           one concern per file, auto-imported by lazy
 ```
@@ -45,7 +49,8 @@ lua/plugins/*.lua           one concern per file, auto-imported by lazy
 Plugin files: `treesitter`, `lsp`, `completion` (blink), `conform` (format),
 `copilot` (engine + chat, opt-in), `dap`, `neotest`, `telescope`, `oil`, `lualine`,
 `gitsigns`, `which-key`, `editor`, `trouble`, `markdown` (render-markdown +
-vim-table-mode), `crates` (crates.nvim, Cargo.toml only).
+vim-table-mode), `crates` (crates.nvim, Cargo.toml only), `su99est` (virtual — the
+code is lua/su99est/).
 
 ## Conventions — follow these
 
@@ -78,7 +83,7 @@ vim-table-mode), `crates` (crates.nvim, Cargo.toml only).
   `goto_next/goto_prev`. Use `vim.hl.on_yank`, not `vim.highlight.on_yank`.
 - **Leader namespaces:** `f`=find, `c`=code/lsp, `r`=run/build, `t`=test, `d`=debug,
   `a`=AI (only when Copilot is enabled), `h`=git, `x`=diagnostics, `w`=window/splits,
-  `m`=markdown, `<Tab>`=tabs. `<localleader>` (`\`) = vim-table-mode's `\t…` maps.
+  `m`=markdown, `<Tab>`=tabs, `<leader>n`/`<leader>.` = su99est toggle / do top hint. `<localleader>` (`\`) = vim-table-mode's `\t…` maps.
   C/C++ and Rust use the **same letters** under `<leader>r`/`t`/`d`, buffer-local.
   Register new groups in `lua/plugins/which-key.lua`.
 - **Style:** `.stylua.toml` governs Lua formatting (2-space indent, 120 cols). Match it.
@@ -95,7 +100,27 @@ vim-table-mode), `crates` (crates.nvim, Cargo.toml only).
   bundled c/lua/markdown/query/vim/vimdoc parsers keep working meanwhile.
 - **blink.cmp is pinned `version = "1.*"`** — v2 is unreleased; keep v1.
 - **No `ANTHROPIC_API_KEY`** — AI is GitHub Copilot via `:Copilot auth`. Don't add
-  Claude/CodeCompanion unless asked.
+  Claude/CodeCompanion unless asked. The one other AI call is su99est's, through
+  **OpenRouter** (`$OPENROUTER_API_KEY`), and it's optional: no key → local only.
+
+## Pinned facts — su99est (don't "fix" them)
+
+- **History is on by default and local** (`stdpath("state")/su99est/`). Entries
+  hold key + filetype + project kind + situation tags — never code or file names.
+- **The model can only pick keys from `available_keys`** (what's mapped in this
+  buffer/mode, via `state.catalogue()`); `llm.lua` drops anything else. Rules may
+  name language-specific keys freely — unmapped ones are filtered by the catalogue.
+- **The API key never goes in argv**: curl reads it from a 0600 header file in
+  Neovim's private tempdir (`-H @file`). Body via stdin.
+- **No `temperature`/sampling params** — Claude Haiku 5.5 rejects non-default
+  values. Reasoning is `{ effort = "low" }` (Claude rejects `"none"`), routing
+  `provider.sort = "latency"`, output a strict `json_schema`. `max_tokens` covers
+  reasoning too — keep it ≥ 1024 or answers can come back empty.
+- **Cost guards are load-bearing**: per-signature cache, one in-flight request
+  (newer state kills it), `min_interval`, `max_per_hour`; 401/402/403 disables the
+  LLM for the session with a single notice.
+- **`config.cc` exposes `M.last_run`** (set in the run terminal's `on_exit`) — the
+  "last run failed" state comes from there.
 - **Copilot is OFF by default.** `vim.g.cute_copilot` (set in `config/local.lua`, or
   `NVIM_COPILOT=1`) gates copilot.lua, CopilotChat and blink-copilot with lazy's
   **`cond`**, not `enabled`: while off they're neither installed nor loaded and

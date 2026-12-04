@@ -12,6 +12,7 @@ local sections = {
     { "jk", "Exit insert mode" },
     { "<F1>", "Toggle this cheatsheet" },
     { "<leader>?", "Buffer-local keys (which-key)" },
+    { "<leader>n / .", "su99est hints / do top one" },
     { "-", "File explorer (oil)" },
     { "gcc / gc", "Comment line / motion" },
     { "<leader>p", "Paste without yanking" },
